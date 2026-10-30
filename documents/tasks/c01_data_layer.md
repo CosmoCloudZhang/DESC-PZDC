@@ -330,10 +330,211 @@ Stop, commit what you have, fill in the report and hand back when:
 
 ## 10. Report (filled in by the worker)
 
-- **Status:** done / partial / blocked.
-- **Base commit and commits:**
-- **What changed:**
-- **Commands run** (exact, in order):
-- **Results:** the record paths, and pass or fail for each acceptance check. No metric values or figures: they stay in the records on CFS.
-- **Deviations from the card, and why:**
-- **Open questions for review:**
+- **Status:** done.
+- **Base commit and commits:** base `79db0ace75fad0298bf76a3c92ea56f799c85626`; branch `card/c01_data_layer`.
+  - `5c28c9694a21b05cccc6d359db7fc58fb8a7a74e` Add card-pinned data configuration and loader
+  - `39324034175cf8f318193400cb4f75fcead34a29` Record immutable run provenance and file hashes
+  - `8e125e93856e3adeb1c9fd2cb4ca0f9aa74de791` Verify public catalogues and define fixed scenarios
+  - `20b2e30cd41864c9e3d3384958ccd48191ab66ba` Select supplied spectroscopic and many-band labels
+  - `a64e91f2d6acbce1490fe74f883eaf6c1c1b5c09` Reproduce fixed folds and verify immutable run products
+  - `9755d00a9a8104bd4f88610d4d27226541f502fb` Build shared filled photometry and SOM features
+  - `c4294d6de8ca242f9ec2120d82330a56cf20ddcb` Write and verify harness-layout validation catalogues
+  - `b9788964a1c6d68e8c6abfc9389cfc1b487b16de` Check both data writers refuse dirty source trees
+  - Both rehearsal and real records cite clean source `b9788964a1c6d68e8c6abfc9389cfc1b487b16de`. The final report is committed after these implementation commits.
+- **What changed:** added the immutable 14-key run-record writer; card-pinned TOML configuration and loader; canonical scenarios and seeds; public catalogue and snapshot verification; supplied-label policies and quality weights; the exact reference and NumPy duplicate/group algorithms, fixed folds and read-only verifier; the one shared fill, feature/error tables and hashes; spectroscopic fold-1 inputs/truth in harness layout and their verifier. Added synthetic tests for every section 5.8 requirement, including both dirty-tree refusals and verifier tampering cases. Only the 17 authorized implementation/test/config files and this report changed.
+- **Commands run** (exact execution/check commands, in step order):
+  - SSH used `ssh -x -o BatchMode=yes perlmutter`; multiline edits and audits used `ssh -x -o BatchMode=yes perlmutter 'bash -s'` with scripts on stdin. Each post-bootstrap script began with the full card `cd` and `. ./ENV.sh` prefix shown below. Source-writing heredoc bodies are omitted from this audit; their resulting files are preserved in the listed commits. Read-only source reviews ran concurrently with preparation.
+  - Startup: local `cat /Users/CosmoCloudZhang/Project/DESC-PZDC/AGENTS.md`; the initial prefixed remote AGENTS read found the card directory absent. Read the full development AGENTS and card, then used the exact section 1 creation command:
+
+```bash
+git -C /pscratch/sd/y/yhzhang/DESC-PZDC/development log --oneline 4859f32..development && git -C /pscratch/sd/y/yhzhang/DESC-PZDC/development worktree add /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer -b card/c01_data_layer development
+```
+
+  - Read `CURRENT.md` and the whole card in the new worktree; also read `pipeline/paths.py`, `pyproject.toml`, `tests/test_environment.py`, `ENV.sh`, and the full `git log 4859f32..development`. Reviewed new source and tests with `cat`/`sed`, and checked file scope with Git. Local `ssh-keygen -L -f /Users/CosmoCloudZhang/.ssh/nersc-cert.pub` confirmed more than 3 hours of certificate validity before long steps.
+
+  - Step 5.1: Python stdin edit invocation.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored && git add config/data.toml pipeline/data/__init__.py tests/test_data_config.py && git commit -m "Add card-pinned data configuration and loader"
+```
+
+    Result: Ruff PASS; full suite 8 passed.
+
+  - Step 5.2: cat heredocs for pipeline/records.py and tests/test_records.py; 6 targeted tests passed.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/records.py tests/test_records.py && "$PYTHON" -s -P -m pytest tests/test_records.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored && git add pipeline/records.py tests/test_records.py && git commit -m "Record immutable run provenance and file hashes"
+```
+
+    Result: Ruff PASS; full suite 14 passed.
+
+  - Step 5.3: Python stdin edits; first targeted lint failed on escaped newlines in a generated synthetic fixture, fixed within the allowed test, then targeted lint and 14 tests passed; class blank-line indentation and line wrapping corrected before the full checks.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/data/scenarios.py pipeline/data/catalog.py tests/test_data_scenarios.py tests/test_data_catalog.py tests/test_data_config.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/data/scenarios.py pipeline/data/catalog.py tests/test_data_scenarios.py tests/test_data_catalog.py tests/test_data_config.py && "$PYTHON" -s -P -m pytest tests/test_data_scenarios.py tests/test_data_catalog.py tests/test_data_config.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && awk "length(\$0)>88 {print FILENAME, FNR, length(\$0)}" pipeline/data/scenarios.py pipeline/data/catalog.py tests/test_data_scenarios.py tests/test_data_catalog.py tests/test_data_config.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests && git status --short --ignored && git add pipeline/data/scenarios.py pipeline/data/catalog.py tests/test_data_scenarios.py tests/test_data_catalog.py tests/test_data_config.py && git commit -m "Verify public catalogues and define fixed scenarios"
+```
+
+    Result: Ruff PASS; full suite 26 passed.
+
+  - Step 5.4: Python stdin edits; 3 targeted tests passed, then two long test lines wrapped.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/data/labels.py tests/test_data_labels.py && "$PYTHON" -s -P -m pytest tests/test_data_labels.py && awk "length(\$0)>88 {print FILENAME, FNR, length(\$0)}" pipeline/data/labels.py tests/test_data_labels.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored && git add pipeline/data/labels.py tests/test_data_labels.py && git commit -m "Select supplied spectroscopic and many-band labels"
+```
+
+    Result: Ruff PASS; full suite 29 passed.
+
+  - Step 5.5: cat heredocs for both files, followed by Python stdin line wrapping and class blank-line indentation; each targeted test run passed all 15 tests.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/data/folds.py tests/test_data_folds.py && "$PYTHON" -s -P -m pytest tests/test_data_folds.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/data/folds.py tests/test_data_folds.py && "$PYTHON" -s -P -m pytest tests/test_data_folds.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored && git add pipeline/data/folds.py tests/test_data_folds.py && git commit -m "Reproduce fixed folds and verify immutable run products"
+```
+
+    Result: Ruff PASS; full suite 44 passed.
+
+  - Step 5.6: Python stdin edits; 6 targeted tests passed, then two long lines wrapped.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/data/features.py tests/test_data_features.py && "$PYTHON" -s -P -m pytest tests/test_data_features.py && awk "length(\$0)>88 {print FILENAME, FNR, length(\$0)}" pipeline/data/features.py tests/test_data_features.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored && git add pipeline/data/features.py tests/test_data_features.py && git commit -m "Build shared filled photometry and SOM features"
+```
+
+    Result: Ruff PASS; full suite 50 passed.
+
+  - Step 5.7: prefixed cat heredocs for each file; 9 targeted tests passed; Python stdin line-length audit passed.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline/data/truth.py tests/test_data_truth.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest tests/test_data_truth.py
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored && git add pipeline/data/truth.py tests/test_data_truth.py && git commit -m "Write and verify harness-layout validation catalogues"
+```
+
+    Result: Ruff PASS; full suite 59 passed.
+
+  - Step 5.8: Python stdin edit added the two CLI dirty-refusal cases and wrapped four records-test lines; Python stdin AST/line-length audit returned Style audit PASS.
+    - Edit transport: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -` for Python stdin edits, or the noted `cat > <allowed-file>` heredocs. No saved helper script or extra repository file was created.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored && git add tests/test_records.py && git commit -m "Check both data writers refuse dirty source trees"
+```
+
+    Result: Ruff PASS; full suite 61 passed.
+
+  - Independent read-only card/config comparison returned `card/config: 16 16 18 []`: every count, hash, feature table and limit value matched the card.
+  - Before rehearsal: `git status --short --ignored` plus a prefixed Python stdin preflight checked `git status --short`, `records.git_describe(paths.code())`, all four real data/record run folders, and the new scratch folder. Immediately before real runs, a second preflight rechecked the clean tree and all four real targets. Both preflights passed; the real targets were absent.
+  - Step 5.9, scratch `rehearsal-1`, in this order:
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && PZDC_OUTPUT=/pscratch/sd/y/yhzhang/DESC-PZDC/work/c01_data_layer/rehearsal-1 "$PYTHON" -s -P -m pipeline.data.folds --run 20261031-01; echo "exit $?"
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && PZDC_OUTPUT=/pscratch/sd/y/yhzhang/DESC-PZDC/work/c01_data_layer/rehearsal-1 "$PYTHON" -s -P -m pipeline.data.folds --verify 20261031-01; echo "exit $?"
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && PZDC_OUTPUT=/pscratch/sd/y/yhzhang/DESC-PZDC/work/c01_data_layer/rehearsal-1 "$PYTHON" -s -P -m pipeline.data.truth --folds-run 20261031-01 --run 20261031-01; echo "exit $?"
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && PZDC_OUTPUT=/pscratch/sd/y/yhzhang/DESC-PZDC/work/c01_data_layer/rehearsal-1 "$PYTHON" -s -P -m pipeline.data.truth --verify 20261031-01; echo "exit $?"
+```
+
+    All four commands printed `exit 0`; each verifier printed `PASS`. All 16 scenario reproduction checks passed. Rehearsal-2 and rehearsal-3 were unused.
+  - Step 5.10, real runs once each, in this order; the second started only after the first printed `exit 0`:
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.data.folds --run 20261031-01; echo "exit $?"
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.data.truth --folds-run 20261031-01 --run 20261031-01; echo "exit $?"
+```
+
+    Both printed 16 scenario PASS lines and `exit 0`. No tracked file was edited between or during these runs.
+  - Step 5.11 / section 6, final acceptance commands below, in listed launch order (independent read-only checks were batched):
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && ruff check pipeline tests
+```
+
+    PASS: All checks passed!
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pytest
+```
+
+    PASS: 61 passed in 44.67s.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && git status --short --ignored
+```
+
+    PASS: only !! .ruff_cache/, pipeline/__pycache__/, pipeline/data/__pycache__/, tests/__pycache__/; no uncommitted files.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.data.folds --verify 20261031-01; echo "exit $?"
+```
+
+    PASS; exit 0.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && sha256sum "$PZDC_OUTPUT/data/folds/20261031-01/summary.json"
+```
+
+    PASS: 933302eb51d261a68805d68acc4b7bf1f5ce4abfffdfe307066696ce0893e63e.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && cd "$PZDC_OUTPUT/data/folds/20261031-01" && LC_ALL=C ls taskset_*.hdf5 | xargs sha256sum | sha256sum
+```
+
+    PASS: 0aa4d04f27d80fa25e7e6b37e9f214e98648e0f7add8318c9cc927cc29cadba2.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -c "import json, sys; c = json.load(open(sys.argv[1])); s = [x[\"checks\"] for x in c[\"scenarios\"].values()]; print(c[\"passed\"], c[\"exact_equivalence\"], sum(x[\"duplicate_exact_equal\"] for x in s), sum(x[\"groups_exact_equal\"] for x in s), sum(v for x in s for k, v in x.items() if k.startswith(\"features_\")))" "$PZDC_OUTPUT/data/folds/20261031-01/checks.json"
+```
+
+    PASS: True True 16 16 18.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.data.truth --verify 20261031-01; echo "exit $?"
+```
+
+    PASS; exit 0.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -c "import json, sys; s = json.load(open(sys.argv[1])); print(len(s), sum(v[\"n_rows\"] for v in s.values()))" "$PZDC_OUTPUT/data/evaluation/20261031-01/summary.json"
+```
+
+    PASS: 16 198600.
+
+```bash
+cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c01_data_layer && . ./ENV.sh && "$PYTHON" -s -P -c "import json, sys; [print(r[\"stage\"], r[\"git\"].endswith(\"-dirty\"), len(r[\"inputs\"]), len(r[\"outputs\"]), len(r[\"environment\"])) for r in (json.load(open(p)) for p in sys.argv[1:])]" "$PZDC_OUTPUT/records/folds/20261031-01/record.json" "$PZDC_OUTPUT/records/evaluation/20261031-01/record.json"
+```
+
+    PASS: folds False 34 18 5; evaluation False 51 33 5.
+
+- **Results:** every section 6 acceptance check passed. Products are the 16 fold files plus two JSON files, and 16 validation input/truth pairs plus their JSON summary. Both real records are clean and contain the required input/output/environment counts. No metrics, plots or holdout evaluation were produced; fold 2 was only assigned, counted and hashed as the card permits. Login-node work only, 0 node-hours; no Slurm jobs.
+  - Real fold record: `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/folds/20261031-01/record.json`.
+  - Real validation record: `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/evaluation/20261031-01/record.json`.
+  - Rehearsal records: `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c01_data_layer/rehearsal-1/records/folds/20261031-01/record.json` and `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c01_data_layer/rehearsal-1/records/evaluation/20261031-01/record.json`.
+- **Deviations from the card, and why:** the initial card-prefix attempt could not cd because the worktree did not yet exist. The required development instructions/card were read for bootstrap, then the exact section 1 worktree creation command was used and all later remote scripts used the required card prefix. The first local sandbox SSH attempt could not reach the host; the authorized SSH retry succeeded. Perlmutter lacked the optional shell search executable `rg`, so Git file inventory/search was used instead; no RAILConda package was missing. A synthetic-test newline transcription and style issues were fixed before commits. No expected value or fixed algorithm was changed; no reproduction run failed; nothing was pushed or deleted.
+- **Open questions for review:** none for c01. The cross-card comparison of c02 runtime features remains the merge-review action stated in section 5.1.
