@@ -1,0 +1,17 @@
+# Entry registry: the only place where challenge entry names are defined.
+#
+# Each entry becomes one pull request to LSSTDESC/pz_data_challenge, from its own branch
+# submit/<name> cut from upstream main, containing exactly three generated files:
+#     tests/test_<name>.py
+#     requirements_<name>.txt
+#     .github/workflows/submit_<name>.yaml
+#
+# Names are lower-case snake_case and are never reused: an update to a merged entry uses
+# submit/<name>-v2 with a new tarball URL and a bumped version marker.
+#
+# The fields of an entry are defined by the card that builds the submission generator.
+# Example (not an entry):
+#
+# [entries.som_augmentation]
+# description = "SOM augmentation, Rubin bands"
+# version = 1

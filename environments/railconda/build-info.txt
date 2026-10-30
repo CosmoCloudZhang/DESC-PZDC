@@ -1,0 +1,22 @@
+built 2026-10-30T09:45:52-07:00 on login13
+HDF5_DIR=/opt/cray/pe/hdf5-parallel/1.14.3.9/gnu/12.3
+gcc-14 (SUSE Linux) 14.3.0
+mpi4py NEEDED/RPATH:
+ 0x0000000000000001 (NEEDED)             Shared library: [libmpi_gnu.so.12]
+ 0x0000000000000001 (NEEDED)             Shared library: [libxpmem.so.0]
+ 0x0000000000000001 (NEEDED)             Shared library: [libc.so.6]
+ 0x000000000000000f (RPATH)              Library rpath: [/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/Conda/envs/RAILConda/lib]
+mpi4py 4.1.2
+Summary of the h5py configuration
+---------------------------------
+
+h5py    3.16.0
+HDF5    1.14.3
+Python  3.13.18 | packaged by conda-forge | (main, Oct 26 2026, 11:38:18) [GCC 15.3.0]
+sys.platform    linux
+sys.maxsize     9223372036854775807
+numpy   2.5.4
+cython (built with) 3.2.9
+numpy (built against) 2.5.4
+HDF5 (built against) 1.14.3
+

@@ -1,0 +1,71 @@
+# Products, inputs and logs live outside Git ($PZDC_OUTPUT, $PZDC_PUBLIC, $PZDC_LOGS).
+# Root only and without a trailing slash: a symbolic link matches, same-named code folders do not.
+/output
+/public
+/submissions
+/results
+/logs
+*.out
+*.log
+
+# Reserved or hidden truth must never enter the repository
+nz_reserved*
+*reserved*.tgz
+
+# Data, models and archives
+*.hdf5
+*.h5
+*.hdf
+*.fits
+*.fits.gz
+*.parquet
+*.pq
+*.npy
+*.npz
+*.pkl
+*.pickle
+*.joblib
+*.csv.gz
+*.tgz
+*.tar
+*.tar.gz
+*.zip
+*.bundle
+
+# Figures (PDF only, written to $PZDC_OUTPUT)
+*.pdf
+*.png
+*.jpg
+*.svg
+
+# Python
+__pycache__/
+*.py[cod]
+*.so
+/build
+/dist
+*.egg-info/
+.eggs/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+.coverage.*
+htmlcov/
+.ipynb_checkpoints/
+
+# Editors and systems
+.DS_Store
+._*
+.vscode/
+.idea/
+*.swp
+*~
+
+# Secrets
+.env
+*.pem
+*.key
+id_rsa*
+id_ed25519*
+id_ecdsa*
