@@ -164,11 +164,86 @@ Stop, commit what you have, fill in the report and hand back when:
 
 ## 10. Report (filled in by the worker)
 
-- **Status:** done / partial / blocked.
-- **Base commit and commits:**
-- **What changed:**
-- **Commands run** (exact, in order):
-- **Results:** the record paths, and pass or fail for each acceptance check. No metric values or figures: they stay in the records on CFS.
-- **Deviations from the card, and why:**
-- **Open questions for review:**
-- **Final line** (for review; c04 checks the **Status** item above with `grep`): after the items above, the last line of this file is one plain line, with no bullet or formatting. Only when every acceptance check of section 6 passed, it is exactly `Status: done | staging /global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/staging/som_augmentation/20261031-01 | tarball /global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/data/tarball/20261031-01/som_augmentation_v20261031-01.tgz | build record /global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/build/20261031-01/record.json | tarball record /global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/tarball/20261031-01/record.json` (these are the section 7 paths with `$PZDC_OUTPUT` expanded), and the **Status** item above then reads exactly `- **Status:** done.`; otherwise it is `Status: partial | <reason>` or `Status: blocked | <reason>`, matching that item.
+- **Status:** blocked.
+- **Base commit and commits:** base `29220734c3807e07620b1475a325c5963a891f43`, branch `card/c03_r0_build`. The only new commit is this stop report (the branch HEAD after it is committed); no implementation commit.
+- **What changed:** this report only. Step 1 was not completed. The read-only interface reviewer attempted the remote source-location command `rg`, which is unavailable (exit 127). The user explicitly ordered the unattended run to stop when anything fails, without improvising. No fallback search was attempted. No build code, configuration, tests, launchers, staging files, entry files, records or tarball were created by this run. No Slurm job was submitted. c04 was not started.
+- **Commands run** (exact commands within each execution stream, in order; the independent read-only review ran concurrently with the primary stream):
+  - Local: `cat AGENTS.md` from `/Users/CosmoCloudZhang/Project/DESC-PZDC`.
+  - Every remote call used exactly `ssh -x -o BatchMode=yes perlmutter 'bash -s'` with a quoted `EOF` heredoc. Every body began `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c03_r0_build && . ./ENV.sh && `. The first call requested and received sandbox escalation approval. ENV.sh was silent and SSH succeeded.
+  - Primary stream bodies after that prefix:
+
+```bash
+cat /pscratch/sd/y/yhzhang/DESC-PZDC/development/AGENTS.md
+cat CURRENT.md documents/tasks/c03_r0_build.md
+sed -n '100,215p' documents/tasks/c03_r0_build.md
+sed -n '45,99p' documents/tasks/c03_r0_build.md
+sed -n '1,44p' documents/tasks/c03_r0_build.md
+{
+git rev-parse --abbrev-ref HEAD
+git rev-parse HEAD
+git status --short --ignored
+git log --format=fuller bcbf8ba..development
+git merge-base --is-ancestor card/c01_data_layer HEAD && git merge-base --is-ancestor card/c02_runtime_template HEAD && echo merged
+git log --oneline --merges HEAD | grep -c c05_r1_track
+sed -n '/^## 10\./,$p' documents/tasks/c01_data_layer.md
+sed -n '/^## 10\./,$p' documents/tasks/c02_runtime_template.md
+}
+git log --oneline -10 && ruff check pipeline tests && "$PYTHON" -s -P -m pytest
+"$PYTHON" -s -P -c "import inspect; from pipeline import paths as q, records as w; from pipeline.data import catalog as k, folds as f; from pipeline.submission import runtime as r, packaging as p, checks as c, template as t; [print(g.__module__, g.__name__, inspect.signature(g)) for g in (q.run_folder, w.write_record, w.git_describe, w.sha256_file, k.read_training, k.read_test, k.verify_snapshot, f.verify, f.read_fold_file, f.array_sha256, r.derive_seed, r.read_catalog, r.infer_depth, r.infer_simulation, r.labels, r.duplicate_mask, r.train, r.estimate, r.write_estimate, r.save_model, r.load_model, r.run_estimation_only, c.check_estimate, c.check_pair, c.check_submission, p.member_names, p.tarball_name, p.portal_url, p.pack, p.verify, t.entry, t.write_entry_files)]; print(r.ZGRID, r.LABEL_POLICY, r.REDSHIFT_MAX, r.MODEL_FORMAT, r.MODEL_FORMAT_VERSION, t.BEGIN_MARKER, t.END_MARKER)"
+```
+
+  - The large initial card read was truncated in the client, so the listed smaller reads completed the card. The signature invocation yielded before producing output; its completion was not collected and is not claimed as verified.
+  - Local read-only certificate checks: `ssh -G perlmutter | rg '^certificatefile '` and `ssh-keygen -L -f /Users/CosmoCloudZhang/.ssh/nersc-cert.pub`. The configured certificate was valid with more than 3 hours remaining. No long compute step started.
+  - Independent review stream bodies after the same remote prefix:
+
+```bash
+cat /pscratch/sd/y/yhzhang/DESC-PZDC/development/AGENTS.md
+cat CURRENT.md && sed -n '1,44p' documents/tasks/c03_r0_build.md
+sed -n '45,99p' documents/tasks/c03_r0_build.md
+sed -n '100,$p' documents/tasks/c03_r0_build.md && wc -l pipeline/submission/checks.py pipeline/submission/packaging.py pipeline/submission/template.py pipeline/records.py pipeline/paths.py pipeline/submission/runtime.py scripts/template.sh
+cat pipeline/submission/checks.py pipeline/submission/packaging.py
+cat pipeline/submission/template.py
+cat pipeline/records.py pipeline/paths.py scripts/template.sh && rg -n '^def (train|estimate|labels|infer_depth|infer_simulation|save_model|load_model|read_catalog)|^FZB_CONFIG|^LABEL_POLICY|^REDSHIFT_MAX|^ZGRID|^MODEL_FORMAT' pipeline/submission/runtime.py
+```
+
+  - Final review command: the three cat reads succeeded, then `bash: line 1: rg: command not found`, exit 127. The reviewer stopped immediately; runtime.train remains unread.
+  - After stopping, the already-running baseline pytest was allowed to finish. A Python stdin edit replaced section 10 and appended the required step-1 fail line to `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c03_r0_build/progress.log`. Before the report commit: `git status --short --ignored`, then `git add documents/tasks/c03_r0_build.md && git commit -m "Report stopped R0 build prerequisite review"`. After the commit: `git status --short --ignored && git rev-parse HEAD`.
+- **Results:**
+  - Start checks: both earlier card reports say done; both card branches are ancestors of HEAD (`merged`); c05 merge count is 0. The original card worktree was clean. The actual base and the full log since bcbf8ba were read.
+  - Read-only contracts: no mismatch found in checks.py, packaging.py, template.py, records.py, paths.py or scripts/template.sh. Runtime source review and step 1 remain incomplete.
+  - Every section 6 acceptance check is accounted for below. PASS results are baseline checks of the existing source, not completion of the build.
+
+  | Section 6 acceptance | Result |
+  |---|---|
+  | Ruff pipeline/tests | PASS: All checks passed |
+  | Full pytest | PASS: 138 passed in 94.48 s |
+  | Card worktree status | PASS at entry: clean; final report commit status is checked after commit |
+  | 16 array tasks and finalize accounting | NOT RUN: no Slurm jobs |
+  | Fold verifier | NOT RUN |
+  | Staging counts 33/16/16 | NOT RUN |
+  | VERSION checksum | NOT RUN |
+  | Tarball name and URL | NOT RUN |
+  | Tarball folder listing and checksum verification | NOT RUN |
+  | Tar member listing equals staging | NOT RUN |
+  | Tar member permissions | NOT RUN |
+  | Compressed size equals record | NOT RUN |
+  | 16 models load without pipeline | NOT RUN |
+  | 16 model metadata/row checks | NOT RUN |
+  | 16 premade estimate gates | NOT RUN |
+  | Both records cite clean source | NOT RUN |
+  | Build audit including models/reproduction | NOT RUN |
+  | Submission exactly three untracked files and unchanged HEAD | NOT RUN |
+  | Workflow exact template comparison | NOT RUN |
+  | Requirements exact bytes | NOT RUN |
+  | Runtime inlined byte for byte | NOT RUN |
+  | Entry URL/environment/name/version constants | NOT RUN |
+
+  - Build record planned path (not produced by this run): `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/build/20261031-01/record.json`.
+  - Tarball record planned path (not produced by this run): `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/tarball/20261031-01/record.json`.
+  - Tarball planned path (not produced by this run): `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/data/tarball/20261031-01/som_augmentation_v20261031-01.tgz`. SHA256 and compressed size: unavailable; pack was not run.
+  - Compute used: login-node instruction/source reads and baseline tests only; 0 Slurm jobs, 0 node-hours. No new scientific product or metric was computed.
+  - c04: NOT STARTED because c03 is blocked and has no done status; no acceptance checks, commits, records, tarball or compute for c04.
+- **Deviations from the card, and why:** stopped during step 1 after an unavailable read-only shell search command, as the user's whole-night stop-on-failure rule requires. No fallback utility, expected-value change, implementation change, submission write, upload, push, deletion or worktree operation was attempted.
+- **Open questions for review:** the next attended run needs a decision on using an available source-reading command when remote rg is absent. The c03 prerequisites and all build/rehearsal work remain unfinished.
+
+Status: blocked | prerequisite source review stopped because remote rg is unavailable (exit 127); no build or rehearsal started
