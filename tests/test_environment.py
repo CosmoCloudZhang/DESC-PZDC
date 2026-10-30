@@ -30,6 +30,23 @@ def test_run_time_rules() -> None:
     assert first == os.path.join(os.environ["RAILENV"], "bin")
 
 
+def test_write_boundary() -> None:
+    """Caches and temporary files stay inside the project folder; no bytecode files."""
+    root = os.environ["PZDC_ROOT"].rstrip("/") + "/"
+    names = (
+        "XDG_CACHE_HOME",
+        "MPLCONFIGDIR",
+        "PIP_CACHE_DIR",
+        "ASTROPY_CACHE_DIR",
+        "NUMBA_CACHE_DIR",
+        "TMPDIR",
+        "PZDC_LOGS",
+    )
+    for name in names:
+        assert os.environ.get(name, "").startswith(root), name
+    assert sys.dont_write_bytecode
+
+
 def test_pipeline_from_this_checkout() -> None:
     """The package and ENV.sh come from the checkout that holds these tests."""
     import pipeline

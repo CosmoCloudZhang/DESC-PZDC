@@ -170,7 +170,7 @@ Below, `$R` is `/pscratch/sd/y/yhzhang/DESC-PZDC/rehearsal/20261031-01`. Through
        pins=(-c "${R}/venv_shared.constraints.txt")
    fi
    clean=(env -i HOME="${R}/home" USER="${USER}" LOGNAME="${USER}" LANG=C.UTF-8 PATH=/usr/bin:/bin
-          TMPDIR="${R}/tmp" PYTHONNOUSERSITE=1 PIP_CACHE_DIR=/pscratch/sd/y/yhzhang/.cache/pip)
+          TMPDIR="${R}/tmp" PYTHONNOUSERSITE=1 PIP_CACHE_DIR=/pscratch/sd/y/yhzhang/DESC-PZDC/cache/pip)
    py="${R}/${name}/bin/python"
    cd /pscratch/sd/y/yhzhang/DESC-PZDC/submission || exit 1
    {
@@ -326,7 +326,7 @@ Stop, commit what you have, fill in the report and hand back when:
 - an acceptance check fails and the fix is outside this card's files;
 - a step needs a path that sections 3, 4 or 7 do not list, or anything on the denylist;
 - the node-hour budget would be exceeded;
-- SSH to Perlmutter is refused, or the certificate has less than 3 hours left before a long step (local check: `ssh-keygen -L -f ~/.ssh/nersc-cert.pub | grep Valid`);
+- SSH to Perlmutter is refused, or the certificate has less than 3 hours left before a long step (only when running from the Mac, local check: `ssh-keygen -L -f ~/.ssh/nersc-cert.pub | grep Valid`; not applicable when Codex runs on Perlmutter itself);
 - anything would be pushed, posted, uploaded, sent or deleted (other than the deletions in section 8);
 - `preflight` fails, or a folder it requires to be absent exists;
 - pytest exits non-zero, or `check` fails, at any level: do not start the next level;

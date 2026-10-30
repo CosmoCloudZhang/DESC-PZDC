@@ -30,7 +30,7 @@ There is one environment, **RAILConda**, at `/global/cfs/cdirs/lsst/groups/MCP/C
 5. **Never `python -I` or `-E`.** mpi4py then ignores `MPI4PY_RC_INITIALIZE`, and `PYTHONPATH` (which provides `pipeline`) is dropped. Use `-s -P`.
 6. **`HDF5_USE_FILE_LOCKING=FALSE`**, because CFS (DVS) has no file locking. Parallel HDF5 writes go to scratch.
 7. **`PATH` starts with `$RAILENV/bin`**, because ceci starts each stage as `python3` and rail.projects calls `ceci`. For ceci MPI stages, set the site's `mpi_command` to `env -u MPI4PY_RC_INITIALIZE srun -u -n`.
-8. **`PYTHONNOUSERSITE=1`.** Caches go to scratch (`XDG_CACHE_HOME`).
+8. **`PYTHONNOUSERSITE=1`.** Caches (`$PZDC_ROOT/cache`) and temporary files (`TMPDIR=$PZDC_ROOT/tmp`) stay inside the project folder, and `PYTHONDONTWRITEBYTECODE=1` keeps bytecode out of the sources and the environment. Nothing is written outside `/pscratch/sd/y/yhzhang/DESC-PZDC` and `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC`.
 
 ## Slurm
 

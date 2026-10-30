@@ -20,6 +20,19 @@ export PZDC_OUTPUT="${PZDC_PRODUCTS}/output"                                    
 export PZDC_PUBLIC="${PZDC_PRODUCTS}/INPUT/PUBLIC/20261027"                     # SHA-verified public snapshot; read-only
 export PZDC_ACCOUNT="m1727"
 
+# Write boundary: everything this file sends anywhere stays inside the project folder ($PZDC_ROOT)
+# or the products folder on CFS ($PZDC_PRODUCTS); see AGENTS.md section 4
+export PZDC_CACHE="${PZDC_ROOT}/cache"
+export PZDC_TMP="${PZDC_ROOT}/tmp"
+export XDG_CACHE_HOME="${PZDC_CACHE}"
+export MPLCONFIGDIR="${PZDC_CACHE}/matplotlib"
+export PIP_CACHE_DIR="${PZDC_CACHE}/pip"
+export ASTROPY_CACHE_DIR="${PZDC_CACHE}/astropy"
+export NUMBA_CACHE_DIR="${PZDC_CACHE}/numba"
+export TMPDIR="${PZDC_TMP}"            # Python tempfile, pytest tmp_path, pip builds
+export PYTHONDONTWRITEBYTECODE=1       # no __pycache__ next to sources or inside the environment
+mkdir -p "${MPLCONFIGDIR}" "${PIP_CACHE_DIR}" "${ASTROPY_CACHE_DIR}" "${NUMBA_CACHE_DIR}" "${PZDC_TMP}" "${PZDC_LOGS}"
+
 # The one environment: RAILConda on CFS, locked (pip and conda refuse ordinary changes; documents/COMPUTING.md)
 export RAILENV="/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/Conda/envs/RAILConda"
 export PYTHON="${RAILENV}/bin/python"
@@ -55,17 +68,9 @@ done
 export PYTHONPATH="${_pzdc_path}"
 unset _pzdc_path _pzdc_rest _pzdc_item
 
-# Caches on scratch (home is near quota)
-export XDG_CACHE_HOME="/pscratch/sd/y/yhzhang/.cache"
-export MPLCONFIGDIR="${XDG_CACHE_HOME}/matplotlib"
-export PIP_CACHE_DIR="${XDG_CACHE_HOME}/pip"
-export ASTROPY_CACHE_DIR="${XDG_CACHE_HOME}/astropy"
-export NUMBA_CACHE_DIR="${XDG_CACHE_HOME}/numba"
 export MPLBACKEND="Agg"
 export LOKY_MAX_CPU_COUNT="${SLURM_CPUS_PER_TASK:-8}"   # flexcode/joblib: one worker per visible CPU otherwise
 export JAX_PLATFORMS="cpu"
-mkdir -p "${MPLCONFIGDIR}" "${PIP_CACHE_DIR}" "${ASTROPY_CACHE_DIR}" "${NUMBA_CACHE_DIR}" "${PZDC_LOGS}"
-
 # Version guard: fail loudly on a wrong or changed environment
 "${PYTHON}" -s -P - "${RAILENV}" <<'EOF' || { echo "ENV.sh: environment check failed; see documents/COMPUTING.md" >&2; return 1; }
 import importlib.metadata as metadata
