@@ -21,7 +21,13 @@ class Scenario:
     depth: str
     
     def __post_init__(self) -> None:
-        """Reject values outside the fixed public scenario grid."""
+        """Reject values outside the fixed public scenario grid.
+
+        Raises
+        ------
+        ValueError
+            If the task set, simulation or depth is outside the fixed grid.
+        """
         if self.task not in TASKS:
             raise ValueError(f"unknown task set {self.task!r}")
         if self.simulation not in SIMULATIONS:
@@ -65,7 +71,18 @@ class Scenario:
         )
     
     def public_path(self, split: str) -> Path:
-        """Return the read-only snapshot path of the requested split."""
+        """Return the read-only snapshot path of the requested split.
+
+        Arguments
+        ---------
+        split
+            Either ``training`` or ``test``.
+
+        Returns
+        -------
+        Path
+            ``$PZDC_PUBLIC/extracted/public/`` followed by the split's filename.
+        """
         return paths.public() / "extracted" / "public" / self.file_name(split)
 
 
@@ -128,7 +145,7 @@ def derive_seed(*keys: object) -> int:
 
     Arguments
     ---------
-    keys
+    *keys
         Ordered values identifying the use of this seed.
 
     Returns

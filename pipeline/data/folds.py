@@ -16,8 +16,9 @@ from scipy.sparse.csgraph import connected_components
 from scipy.spatial import cKDTree
 
 from pipeline import paths, records
-from pipeline.data import load_config
+from pipeline.data import features, load_config
 from pipeline.data.catalog import (
+    SURVEYS,
     photometry_columns,
     read_test,
     read_training,
@@ -44,7 +45,18 @@ class FoldResult:
 
 
 def chord(tolerance: float) -> float:
-    """Convert an angular tolerance in arcseconds to a unit-sphere chord."""
+    """Convert an angular tolerance in arcseconds to a unit-sphere chord.
+
+    Arguments
+    ---------
+    tolerance
+        Angular separation in arcseconds.
+
+    Returns
+    -------
+    float
+        Straight-line distance between unit vectors at that separation.
+    """
     return float(2 * np.sin(np.radians(tolerance / 3600.0) / 2))
 
 
@@ -129,7 +141,20 @@ def groups_exact(train: Mapping[str, np.ndarray]) -> np.ndarray:
 
 
 def strata(train: Mapping[str, np.ndarray], simulation: str) -> np.ndarray:
-    """Label source, first supplied survey flag and full-file i quintile strata."""
+    """Label source, first supplied survey flag and full-file i quintile strata.
+
+    Arguments
+    ---------
+    train
+        Training catalogue in its original row order.
+    simulation
+        Simulation name used for the many-band redshift range.
+
+    Returns
+    -------
+    np.ndarray
+        Contiguous labels of the distinct source, flag and quintile combinations.
+    """
     _, source, _ = labels(train, simulation, "specmany")
     _, flags = survey_flags(train)
     primary = np.where(flags.any(axis=1), np.argmax(flags, axis=1), -1)
@@ -176,7 +201,18 @@ def duplicate_mask(
 
 
 def exact_key(catalog: Mapping[str, np.ndarray]) -> np.ndarray:
-    """Return canonical float32 bit keys for positions and nine magnitudes."""
+    """Return canonical float32 bit keys for positions and nine magnitudes.
+
+    Arguments
+    ---------
+    catalog
+        Catalogue with ``ra``, ``dec`` and the nine magnitude columns.
+
+    Returns
+    -------
+    np.ndarray
+        An ``(N, 11)`` ``<u4`` array with a single NaN and a single zero pattern.
+    """
     key = np.stack(
         [
             np.asarray(catalog[name]).astype(np.float32)
@@ -192,7 +228,18 @@ def exact_key(catalog: Mapping[str, np.ndarray]) -> np.ndarray:
 def duplicate_mask_exact(
     train: Mapping[str, np.ndarray], test: Mapping[str, np.ndarray],
 ) -> np.ndarray:
-    """Find exact canonical-key duplicates using the shipped NumPy algorithm."""
+    """Find exact canonical-key duplicates using the shipped NumPy algorithm.
+
+    Arguments
+    ---------
+    train, test
+        Training and unlabelled test catalogues.
+
+    Returns
+    -------
+    np.ndarray
+        Boolean mask of training rows whose exact key occurs in the test catalogue.
+    """
     a = exact_key(train)
     b = exact_key(test)
     _, inverse = np.unique(
@@ -221,15 +268,18 @@ def assign(
     FoldResult
         Row-aligned results, preserving all rows and the reference algorithm.
     """
+    # Derive the split seed and find test duplicates
     seed = derive_seed("split", s.task, s.simulation, s.depth)
     generator = np.random.default_rng(seed)
     leak = duplicate_mask(train, test)
+    # Group connected rows and give each group its first row's stratum
     group = groups(train)
     stratum = strata(train, s.simulation)
     first = np.unique(group, return_index=True)[1]
     group_stratum = stratum[first]
     size = np.bincount(group)
     group_fold = np.full(len(first), FOLDS["train"], dtype=np.int8)
+    # Cut each stratum's shuffled groups at cumulative row fractions
     for label in np.unique(group_stratum):
         members = np.where(group_stratum == label)[0]
         members = members[generator.permutation(len(members))]
@@ -239,6 +289,7 @@ def assign(
             cumulative <= FRACTIONS["holdout"] + FRACTIONS["valid"]
         )
         group_fold[members[valid]] = FOLDS["valid"]
+    # Give rows their group's fold, then exclude test duplicates
     fold = group_fold[group]
     fold[leak] = FOLDS["excluded"]
     return FoldResult(
@@ -247,7 +298,20 @@ def assign(
 
 
 def array_sha256(a: np.ndarray, dtype: str) -> str:
-    """Hash contiguous array bytes after conversion to the specified dtype."""
+    """Hash contiguous array bytes after conversion to the specified dtype.
+
+    Arguments
+    ---------
+    a
+        Array to hash.
+    dtype
+        NumPy dtype string fixing the byte order and width, for example ``<i8``.
+
+    Returns
+    -------
+    str
+        The lower-case hexadecimal SHA256 digest.
+    """
     return hashlib.sha256(
         np.ascontiguousarray(np.asarray(a, dtype=dtype)).tobytes(),
     ).hexdigest()
@@ -281,7 +345,18 @@ def write_fold_file(path: Path, r: FoldResult) -> None:
 
 
 def read_fold_file(path: Path) -> FoldResult:
-    """Read a fold file's row-aligned arrays and recorded split seed."""
+    """Read a fold file's row-aligned arrays and recorded split seed.
+
+    Arguments
+    ---------
+    path
+        Fold file written by ``write_fold_file``.
+
+    Returns
+    -------
+    FoldResult
+        The stored fold, group, stratum and leak arrays with the split seed.
+    """
     with h5py.File(path, "r") as file:
         return FoldResult(
             file["fold"][...], file["group"][...], file["stratum"][...],
@@ -292,7 +367,22 @@ def read_fold_file(path: Path) -> FoldResult:
 def summary_entry(
     r: FoldResult, train: Mapping[str, np.ndarray], simulation: str,
 ) -> dict[str, int]:
-    """Return only the reference counts, in the fixed 17-key summary order."""
+    """Return only the reference counts, in the fixed 17-key summary order.
+
+    Arguments
+    ---------
+    r
+        Row-aligned fold results.
+    train
+        Training catalogue the folds were assigned to.
+    simulation
+        Simulation name used for the many-band redshift range.
+
+    Returns
+    -------
+    dict[str, int]
+        Seed, row, leak and group counts, then per-fold label-source counts.
+    """
     _, source, _ = labels(train, simulation, "specmany")
     summary = {
         "seed": int(r.seed),
@@ -313,10 +403,24 @@ def _feature_values(
     train: Mapping[str, np.ndarray], test: Mapping[str, np.ndarray],
     s: Scenario, survey: str, expected: Mapping[str, Any],
 ) -> dict[str, Any]:
-    """Compute the card's feature hashes and per-band limiting counts."""
-    from pipeline.data import features
-    from pipeline.data.catalog import SURVEYS
-    
+    """Compute the card's feature hashes and per-band limiting counts.
+
+    Arguments
+    ---------
+    train, test
+        Public training and unlabelled test catalogues.
+    s
+        Scenario whose depth selects the shared limits.
+    survey
+        Either ``rubin`` or ``rubin_roman``.
+    expected
+        Expected feature values; a ``test_f16`` entry also requests the test hash.
+
+    Returns
+    -------
+    dict[str, Any]
+        Feature and error hashes, per-band limited counts and any test hash.
+    """
     f, e, _, _ = features.feature_table(train, s.depth, survey)
     magnitude, error = features.photometry(train, SURVEYS[survey])
     _, _, limited = features.fill(magnitude, error, s.depth, SURVEYS[survey])
@@ -335,7 +439,26 @@ def _check_scenario(
     s: Scenario, train: Mapping[str, np.ndarray], test: Mapping[str, np.ndarray],
     r: FoldResult, path: Path, config: Mapping[str, Any],
 ) -> tuple[dict[str, int], dict[str, Any]]:
-    """Compare one result with every card count, hash and exact-algorithm check."""
+    """Compare one result with every card count, hash and exact-algorithm check.
+
+    Arguments
+    ---------
+    s
+        Scenario that was assigned.
+    train, test
+        Public training and unlabelled test catalogues of the scenario.
+    r
+        Row-aligned fold results from ``assign``.
+    path
+        Fold file just written for the scenario.
+    config
+        Parsed ``config/data.toml`` holding the expected values.
+
+    Returns
+    -------
+    tuple[dict[str, int], dict[str, Any]]
+        The scenario's summary entry and its ``checks.json`` entry.
+    """
     summary = summary_entry(r, train, s.simulation)
     expected = config["folds"]["expected"][s.v1_name]
     exact_leak = duplicate_mask_exact(train, test)
@@ -372,7 +495,26 @@ def _check_scenario(
 
 
 def _run(run: str) -> int:
-    """Write and record one clean-tree reproduction run without overwriting."""
+    """Write and record one clean-tree reproduction run without overwriting.
+
+    Arguments
+    ---------
+    run
+        Fold run identifier in ``YYYYMMDD-NN`` form.
+
+    Returns
+    -------
+    int
+        0 if every check passes, 2 if only the exact checks fail, otherwise 1.
+
+    Raises
+    ------
+    RuntimeError
+        If the source checkout is dirty or a preflight gate fails.
+    FileExistsError
+        If the run folder or its record already exists.
+    """
+    # Refuse dirty trees and existing runs, then verify the public snapshot
     if records.git_describe(paths.code()).endswith("-dirty"):
         raise RuntimeError("dirty source checkout: commit before writing a run")
     folder = paths.run_folder("data", "folds", run)
@@ -382,6 +524,7 @@ def _run(run: str) -> int:
     config = load_config()
     verify_snapshot(checksums_sha256=config["snapshot"]["checksums_sha256"])
     folder.mkdir(parents=True, exist_ok=False)
+    # Reproduce, write and check each scenario
     summary = {}
     scenario_checks = {}
     inputs = []
@@ -407,6 +550,7 @@ def _run(run: str) -> int:
         print(f"{s.key}: {detail}", flush=True)
         inputs.extend([s.public_path("training"), s.public_path("test")])
         outputs.append(path)
+    # Write summary.json and checks.json, then the record
     summary_path = folder / "summary.json"
     with summary_path.open("x") as stream:
         json.dump(summary, stream, indent=2)
@@ -464,6 +608,7 @@ def verify(run: str) -> list[str]:
     list[str]
         Descriptions of failures, or an empty list when all checks pass.
     """
+    # Check that the folder holds exactly the expected files
     failures = []
     try:
         config = load_config()
@@ -480,6 +625,7 @@ def verify(run: str) -> list[str]:
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
         return [f"cannot inspect fold run: {error}"]
     
+    # Hash every file and check each configured digest
     actual_hashes = {}
     for name in expected_names:
         path = folder / name
@@ -490,6 +636,7 @@ def verify(run: str) -> list[str]:
                 failures.append(f"hash mismatch: {name}")
         except OSError as error:
             failures.append(f"cannot hash {name}: {error}")
+    # Require checks.json to report complete exact reproduction
     try:
         with (folder / "checks.json").open() as stream:
             checks = json.load(stream)
@@ -497,6 +644,7 @@ def verify(run: str) -> list[str]:
             failures.append("checks.json does not report complete exact reproduction")
     except (OSError, ValueError, KeyError, TypeError) as error:
         failures.append(f"cannot verify checks.json: {error}")
+    # Require a clean-source record whose output hashes equal the files
     try:
         record_path = paths.run_folder("records", "folds", run) / "record.json"
         with record_path.open() as stream:
@@ -517,7 +665,18 @@ def verify(run: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Dispatch one fold reproduction run or one read-only verification."""
+    """Dispatch one fold reproduction run or one read-only verification.
+
+    Arguments
+    ---------
+    argv
+        Command-line arguments, or ``None`` to use ``sys.argv``.
+
+    Returns
+    -------
+    int
+        Exit status of the run or verification, or 1 after a reported error.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run")

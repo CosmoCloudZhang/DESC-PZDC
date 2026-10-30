@@ -30,13 +30,35 @@ N_TEST_KEYS = 21
 
 
 def magnitude_column(band: str) -> str:
-    """Return a band's public magnitude column name."""
+    """Return a band's public magnitude column name.
+
+    Arguments
+    ---------
+    band
+        Band letter; ``Y``, ``J`` and ``H`` are Roman and every other band is LSST.
+
+    Returns
+    -------
+    str
+        ``mag_<band>_roman`` or ``mag_<band>_lsst``.
+    """
     survey = "roman" if band in ROMAN_BANDS else "lsst"
     return f"mag_{band}_{survey}"
 
 
 def error_column(band: str) -> str:
-    """Return a band's public magnitude-error column name."""
+    """Return a band's public magnitude-error column name.
+
+    Arguments
+    ---------
+    band
+        Band letter, as for ``magnitude_column``.
+
+    Returns
+    -------
+    str
+        The band's magnitude column name followed by ``_err``.
+    """
     return magnitude_column(band) + "_err"
 
 

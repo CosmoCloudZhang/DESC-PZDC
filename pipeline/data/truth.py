@@ -68,7 +68,28 @@ def validation_catalogs(
 
 
 def _run(run: str, folds_run: str) -> int:
-    """Write one immutable validation run after all preflight gates pass."""
+    """Write one immutable validation run after all preflight gates pass.
+
+    Arguments
+    ---------
+    run
+        Evaluation run identifier in ``YYYYMMDD-NN`` form.
+    folds_run
+        Fold run whose validation folds select the rows; it must verify first.
+
+    Returns
+    -------
+    int
+        0 once every validation file and the record are written.
+
+    Raises
+    ------
+    RuntimeError
+        If the source checkout is dirty, a preflight gate fails or a count differs.
+    FileExistsError
+        If the run folder or its record already exists.
+    """
+    # Refuse dirty trees and existing runs, then verify the folds and snapshot
     if records.git_describe(paths.code()).endswith("-dirty"):
         raise RuntimeError("dirty source checkout: commit before writing a run")
     folder = paths.run_folder("data", "evaluation", run)
@@ -80,6 +101,7 @@ def _run(run: str, folds_run: str) -> int:
         raise RuntimeError("invalid fold run: " + "; ".join(failures))
     config = load_config()
     verify_snapshot(checksums_sha256=config["snapshot"]["checksums_sha256"])
+    # Write each scenario's validation input and truth files
     folder.mkdir(parents=True, exist_ok=False)
     (folder / "validation_input").mkdir()
     (folder / "validation_truth").mkdir()
@@ -112,6 +134,7 @@ def _run(run: str, folds_run: str) -> int:
         fold_inputs.append(fold_path)
         outputs.extend([input_path, truth_path])
         print(f"{s.key}: PASS", flush=True)
+    # Write summary.json, then the record
     summary_path = folder / "summary.json"
     with summary_path.open("x") as stream:
         json.dump(summary, stream, indent=2)
@@ -133,7 +156,20 @@ def _run(run: str, folds_run: str) -> int:
 
 
 def _same_values(actual: np.ndarray, expected: np.ndarray) -> bool:
-    """Compare array values while treating corresponding NaNs as equal."""
+    """Compare array values while treating corresponding NaNs as equal.
+
+    Arguments
+    ---------
+    actual
+        Array to compare.
+    expected
+        Reference array, whose dtype decides whether NaNs compare equal.
+
+    Returns
+    -------
+    bool
+        True if the values are equal, with NaNs equal for float and complex dtypes.
+    """
     if expected.dtype.kind in "fc":
         return bool(np.array_equal(actual, expected, equal_nan=True))
     return bool(np.array_equal(actual, expected))
@@ -146,7 +182,22 @@ def _catalog_failures(
     expected_truth: Mapping[str, np.ndarray],
     expected_count: int,
 ) -> list[str]:
-    """Check validation schemas, dtypes, row identities and exact source values."""
+    """Check validation schemas, dtypes, row identities and exact source values.
+
+    Arguments
+    ---------
+    inputs, truth
+        Validation input and truth catalogues read from the run.
+    expected_inputs, expected_truth
+        The same catalogues recomputed from the public files and the fold file.
+    expected_count
+        Configured number of spectroscopic validation rows, ``n_valid_spec``.
+
+    Returns
+    -------
+    list[str]
+        Descriptions of failed checks, or an empty list when all checks pass.
+    """
     failures = []
     if list(inputs) != list(expected_inputs):
         failures.append("input keys or their order differ from the test schema")
@@ -183,7 +234,23 @@ def _catalog_failures(
 
 
 def _read_json(path: Path) -> dict[str, Any]:
-    """Read a JSON object, rejecting arrays and scalar top-level values."""
+    """Read a JSON object, rejecting arrays and scalar top-level values.
+
+    Arguments
+    ---------
+    path
+        JSON file to read.
+
+    Returns
+    -------
+    dict[str, Any]
+        The parsed top-level object.
+
+    Raises
+    ------
+    ValueError
+        If the top-level JSON value is not an object.
+    """
     with path.open() as stream:
         value = json.load(stream)
     if not isinstance(value, dict):
@@ -204,6 +271,7 @@ def verify(run: str) -> list[str]:
     list[str]
         Descriptions of failed checks, or an empty list when all checks pass.
     """
+    # Check the top-level folder layout
     failures = []
     try:
         folder = paths.run_folder("data", "evaluation", run)
@@ -216,6 +284,7 @@ def verify(run: str) -> list[str]:
     except (OSError, ValueError, RuntimeError, KeyError, TypeError) as error:
         return [f"cannot inspect validation run: {error}"]
     
+    # Check both subfolders, then hash every expected output
     names = {s.file_name("test") for s in all_scenarios}
     outputs = []
     for subfolder in ("validation_input", "validation_truth"):
@@ -236,6 +305,7 @@ def verify(run: str) -> list[str]:
             actual_hashes[str(path.absolute())] = records.sha256_file(path)
         except OSError as error:
             failures.append(f"cannot hash {path.name}: {error}")
+    # Check the summary's scenario keys
     try:
         summary = _read_json(folder / "summary.json")
         if set(summary) != {s.key for s in all_scenarios}:
@@ -244,6 +314,7 @@ def verify(run: str) -> list[str]:
         failures.append(f"cannot verify validation summary: {error}")
         summary = {}
     
+    # Recompute each scenario's validation files from public data and its folds
     verified_folds = set()
     for s in all_scenarios:
         try:
@@ -288,6 +359,7 @@ def verify(run: str) -> list[str]:
         ) as error:
             failures.append(f"cannot verify {s.key}: {error}")
     
+    # Require a clean record that matches the files and the summarised folds
     try:
         record_path = paths.run_folder("records", "evaluation", run) / "record.json"
         record = _read_json(record_path)
@@ -314,7 +386,18 @@ def verify(run: str) -> list[str]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Dispatch validation writing or read-only verification with explicit gates."""
+    """Dispatch validation writing or read-only verification with explicit gates.
+
+    Arguments
+    ---------
+    argv
+        Command-line arguments, or ``None`` to use ``sys.argv``.
+
+    Returns
+    -------
+    int
+        Exit status of the run or verification, or 1 after a reported error.
+    """
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument("--run")
