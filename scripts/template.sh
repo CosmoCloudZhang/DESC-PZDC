@@ -15,6 +15,7 @@
 
 cd "${SLURM_SUBMIT_DIR}" || exit 1
 . ./ENV.sh || exit 1
+export OMP_NUM_THREADS="${SLURM_CPUS_PER_TASK:-8}" LOKY_MAX_CPU_COUNT="${SLURM_CPUS_PER_TASK:-8}"   # set --cpus-per-task, or the CPUs used
 echo "job ${SLURM_JOB_ID:-} on $(hostname) | code ${PZDC_CODE} | commit $(git -C "${PZDC_CODE}" describe --always --dirty --abbrev=12)"
 
 # Serial task (MPI4PY_RC_INITIALIZE=0 from ENV.sh). The template's own command checks the

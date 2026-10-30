@@ -13,9 +13,10 @@ Updated 30 October 2026.
 
 ## Next
 
-1. Work plan v4 (kept outside this public repository) and the step-by-step cards for the first entry (deadline: 31 October 2026).
-2. The data layer, folds and harness-layout truth files.
-3. The runtime module, the entry template and the first entry.
+Cards in `documents/tasks/` (deadline: 31 October 2026):
+1. `c01_data_layer` and `c02_runtime_template`, in parallel.
+2. `c03_r0_build`, then `c04_rehearsal`: the R0 entry `som_augmentation`.
+3. `c05_r1_track`, in parallel with c03 and c04: R1 against R0 under the pre-registered rule.
 
 ## Open
 

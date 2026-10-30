@@ -37,9 +37,10 @@ There is one environment, **RAILConda**, at `/global/cfs/cdirs/lsst/groups/MCP/C
 - Account `m1727`, constraint `cpu`. Always give `--qos` and `--time`.
   - `debug`: at most 5 submitted and 2 running jobs, 30 minutes, 8 nodes. Arrays larger than 5 are rejected.
   - `regular`: up to 48 hours.
-  - `shared`: part of a node; set `--cpus-per-task` and `--mem`.
+  - `shared`: part of a node; set `--cpus-per-task` and `--mem`, at most about 1.9 GB per CPU (4 CPUs: `--mem=7G`).
+- Export `OMP_NUM_THREADS` and `LOKY_MAX_CPU_COUNT` equal to the job's CPUs: flexcode wraps its boosters in a joblib pool that otherwise starts one process per visible CPU (256 on a node). `ENV.sh` defaults `LOKY_MAX_CPU_COUNT` to `SLURM_CPUS_PER_TASK`, or 8.
 - Throttle arrays (`%8`). NERSC counts concurrent jobs that read software from CFS as one job of about 10 nodes.
-- The first RAIL import on a fresh node takes 1 to 2 minutes, because CFS is cold. Later imports take about 10 seconds.
+- The first RAIL import on a fresh node takes 1 to 3 minutes, because CFS is cold. Later imports take about 10 seconds.
 - Template: `scripts/template.sh`.
 
 ## Validation of 30 October 2026

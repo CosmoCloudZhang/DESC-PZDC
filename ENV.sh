@@ -62,6 +62,7 @@ export PIP_CACHE_DIR="${XDG_CACHE_HOME}/pip"
 export ASTROPY_CACHE_DIR="${XDG_CACHE_HOME}/astropy"
 export NUMBA_CACHE_DIR="${XDG_CACHE_HOME}/numba"
 export MPLBACKEND="Agg"
+export LOKY_MAX_CPU_COUNT="${SLURM_CPUS_PER_TASK:-8}"   # flexcode/joblib: one worker per visible CPU otherwise
 export JAX_PLATFORMS="cpu"
 mkdir -p "${MPLCONFIGDIR}" "${PIP_CACHE_DIR}" "${ASTROPY_CACHE_DIR}" "${NUMBA_CACHE_DIR}" "${PZDC_LOGS}"
 
