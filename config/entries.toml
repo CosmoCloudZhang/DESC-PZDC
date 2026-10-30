@@ -15,3 +15,10 @@
 # [entries.som_augmentation]
 # description = "SOM augmentation, Rubin bands"
 # version = 1
+
+[entries.som_augmentation]
+description = "SOM augmentation of photo-z training sets; FlexZBoost, Rubin bands, all 16 configurations"
+version = "20261031-01"
+recipe = "R0"
+survey = "rubin"
+requirements = ["numpy>=2.0", "h5py>=3.8", "qp-prob>=1.0.0", "flexcode>=0.2.3", "xgboost>=3.4.2", "scikit-learn>=1.3"]
