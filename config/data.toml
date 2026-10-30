@@ -1,0 +1,537 @@
+[snapshot]
+checksums = "PROVENANCE/SHA256_EXTRACTED.txt"
+checksums_sha256 = "d94dac14344eeb46bc1bba777ee02363bd57b6130bc555d880264ba6b78617b4"
+
+[limits]
+source_sha256 = "618a9f163942379b61bb1739584ca04ae8a2b460afa3c2340473083c69e9571d"
+
+[limits.m1."1yr"]
+u = 25.65628977366331
+g = 26.87873849953088
+r = 26.643705761236603
+i = 26.09679867080193
+z = 25.403078994205828
+y = 24.534601402539383
+Y = 28.236741632575836
+J = 28.136516609946366
+H = 28.14070087427884
+
+[limits.m1."10yr"]
+u = 26.727674334826055
+g = 28.02208082639475
+r = 27.967466824465966
+i = 27.36379590813405
+z = 26.76412091473151
+y = 25.822912324378454
+Y = 28.236741632575836
+J = 28.136516609946366
+H = 28.14070087427884
+
+[folds]
+summary_sha256 = "933302eb51d261a68805d68acc4b7bf1f5ce4abfffdfe307066696ce0893e63e"
+
+[folds.expected.T1_CARDINAL_1YR]
+seed = 415292696
+n_rows = 100000
+n_leak = 593
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 593
+n_excluded_spec = 593
+n_excluded_manyband = 0
+n_train = 63603
+n_train_spec = 63603
+n_train_manyband = 0
+n_valid = 15910
+n_valid_spec = 15910
+n_valid_manyband = 0
+n_holdout = 19894
+n_holdout_spec = 19894
+n_holdout_manyband = 0
+n_strata = 5
+fold_sha256 = "35a4c3159fea389357a2a208c2b949193dae0a25f3d0913ebbd70fbdee36d6ef"
+leak_sha256 = "0d635b8cda9ef741d12b890df82b03419ba560d74d60f5cc4e57476709649626"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "2b41d24e0dad5a884a18a8b83d97d09799781ed3fc73e9c0086dee75b368ae2d"
+file_sha256 = "1796c1e87d84147b3ca983db70d64e7184d4627eb6c7b26d86a7064bd181cae9"
+
+[folds.expected.T1_CARDINAL_10YR]
+seed = 715000279
+n_rows = 100000
+n_leak = 635
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 635
+n_excluded_spec = 635
+n_excluded_manyband = 0
+n_train = 63585
+n_train_spec = 63585
+n_train_manyband = 0
+n_valid = 15902
+n_valid_spec = 15902
+n_valid_manyband = 0
+n_holdout = 19878
+n_holdout_spec = 19878
+n_holdout_manyband = 0
+n_strata = 5
+fold_sha256 = "570dad4d1a5f255b7c8a1554f790324b92dfdd1e9dbc6867e1699ea5ebd36cc9"
+leak_sha256 = "b1e10e11d65a01e7bb034b41e60ab708c557403c8c26259ed8baf36c8e5bace0"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "54244328c14a2ebb51d5bdb1a04e78d4eb65bcd4e7df64addbd57b2e32252986"
+file_sha256 = "297ebb821530efd93b91bfdb52d6960416a1ef66dd711f04d261f9ec5fe93726"
+
+[folds.expected.T1_FLAGSHIP_1YR]
+seed = 1278950163
+n_rows = 100000
+n_leak = 587
+n_groups = 99589
+n_multi_row_groups = 411
+n_excluded = 587
+n_excluded_spec = 587
+n_excluded_manyband = 0
+n_train = 63622
+n_train_spec = 63622
+n_train_manyband = 0
+n_valid = 15898
+n_valid_spec = 15898
+n_valid_manyband = 0
+n_holdout = 19893
+n_holdout_spec = 19893
+n_holdout_manyband = 0
+n_strata = 5
+fold_sha256 = "e5e06f8a6b2cd33aa2c65d6367c1a87914395a58e6d704f99ee28bd24b484cc1"
+leak_sha256 = "702f93b8e2e126bd3c461312a1ca34faee1be247bb348e9dcce0e89c84510511"
+group_sha256 = "c875e4cd839f12ba8d829b4eeb533c5ab80ffe05fa53dfb9b3249422fbb79f07"
+stratum_sha256 = "3158ab69c237661c484102df8872b0b8efeccc5be13603605850286eea08c756"
+file_sha256 = "ec7484a9a1f4187eb5702a17acbabb032c85dbbb251528853c3cc9717ff3d9ba"
+
+[folds.expected.T1_FLAGSHIP_10YR]
+seed = 37495165
+n_rows = 100000
+n_leak = 557
+n_groups = 99563
+n_multi_row_groups = 436
+n_excluded = 557
+n_excluded_spec = 557
+n_excluded_manyband = 0
+n_train = 63641
+n_train_spec = 63641
+n_train_manyband = 0
+n_valid = 15906
+n_valid_spec = 15906
+n_valid_manyband = 0
+n_holdout = 19896
+n_holdout_spec = 19896
+n_holdout_manyband = 0
+n_strata = 5
+fold_sha256 = "9378f3e0cf009d978df07849bd8b3c24be5907cd68b7ff2705aa84f0a8a04ec5"
+leak_sha256 = "bc34e591ba717d6eafd8f641317ac0886c5f02dd4552357fb120616df870e069"
+group_sha256 = "90a129d0cb26a1cb23c05b5b49890ea4f5c66629dabbec91fc7ff76412e2528e"
+stratum_sha256 = "974fb1731e84555b34e09ac2d7e213d2bf98e969501d2877f6e9d58cd4428b5d"
+file_sha256 = "2180e0a8748c48f7e36ade61e8d79b61a71f658a854713485664b1a6bd4a1c4a"
+
+[folds.expected.T2_CARDINAL_1YR]
+seed = 1321390234
+n_rows = 100000
+n_leak = 113
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 113
+n_excluded_spec = 113
+n_excluded_manyband = 0
+n_train = 63944
+n_train_spec = 63944
+n_train_manyband = 0
+n_valid = 15973
+n_valid_spec = 15973
+n_valid_manyband = 0
+n_holdout = 19970
+n_holdout_spec = 19970
+n_holdout_manyband = 0
+n_strata = 22
+fold_sha256 = "127e3706d1f55eb62e9298fa61d5b6bd48e03f8338a3f3ecd71eabbe10013cc2"
+leak_sha256 = "3eba86c0f9996a82324a4d1569a9bc8b80dcfb15ecf9d65f0e2fe87d0a83c057"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "4cd3b7beb3f265f42077b602516f046e9db5931f444db1e91982353f8d19ef91"
+file_sha256 = "ef44a1c7f19537defe729c835a1412a78fabef211d0807603d3216fb94dcdbbc"
+
+[folds.expected.T2_CARDINAL_10YR]
+seed = 1302177172
+n_rows = 100000
+n_leak = 108
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 108
+n_excluded_spec = 108
+n_excluded_manyband = 0
+n_train = 63941
+n_train_spec = 63941
+n_train_manyband = 0
+n_valid = 15977
+n_valid_spec = 15977
+n_valid_manyband = 0
+n_holdout = 19974
+n_holdout_spec = 19974
+n_holdout_manyband = 0
+n_strata = 22
+fold_sha256 = "1f0c3e9f76061688071711f2e3a9c0b5777fea348a3d2181d342284038dd43b6"
+leak_sha256 = "eab1377c3308659f93e4e21fa6cca0a42601756fcff3133bec7c421fb2bdeb8a"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "e3ba1de1f2681f69c0b8f87e93a26f62420425fb9c83869b61d664510110ce79"
+file_sha256 = "8738c2a46659b67c20c654a3ec5313ecc7d84d3a54e2edc2e38ece7807f6e087"
+
+[folds.expected.T2_FLAGSHIP_1YR]
+seed = 37564054
+n_rows = 100000
+n_leak = 93
+n_groups = 99656
+n_multi_row_groups = 343
+n_excluded = 93
+n_excluded_spec = 93
+n_excluded_manyband = 0
+n_train = 63949
+n_train_spec = 63949
+n_train_manyband = 0
+n_valid = 15985
+n_valid_spec = 15985
+n_valid_manyband = 0
+n_holdout = 19973
+n_holdout_spec = 19973
+n_holdout_manyband = 0
+n_strata = 23
+fold_sha256 = "347202606707003fed1d4c6496225c91eefb49d83f6c041c04d7a2baf3cdd7ca"
+leak_sha256 = "c26612bf590c04689fd4646bc2649d2333e3adc22e459993666c6fb37ab5b327"
+group_sha256 = "ea75776e6e818a210b1fe2e6466a85750f4a3d72d271033ef4c506bcaba9cd48"
+stratum_sha256 = "296b9916cdccfe3d9bdf7ebf20f9b1e8c0e45d28e7b173c01ccad2152ad0823f"
+file_sha256 = "fbd3d68d962627db7bfd4507a8cc953ac675653912af3d91a921fd109b24ee38"
+
+[folds.expected.T2_FLAGSHIP_10YR]
+seed = 624672058
+n_rows = 100000
+n_leak = 83
+n_groups = 99689
+n_multi_row_groups = 309
+n_excluded = 83
+n_excluded_spec = 83
+n_excluded_manyband = 0
+n_train = 63958
+n_train_spec = 63958
+n_train_manyband = 0
+n_valid = 15992
+n_valid_spec = 15992
+n_valid_manyband = 0
+n_holdout = 19967
+n_holdout_spec = 19967
+n_holdout_manyband = 0
+n_strata = 22
+fold_sha256 = "b636205654caa83483685738ce2232d3ac22457cb9b8a2c6136af04130a92805"
+leak_sha256 = "6ac0e28dbb3f8a214e22ba9194160ca3895c06c903818faeca9710455c3a7b0e"
+group_sha256 = "1e33910f53fb3c58746c948d665a5aa64363dbffc7bcf68b69e97c58d20d3bc8"
+stratum_sha256 = "c88c74661c106516d2fc2c8fec49787973eda926eefbb0bc2032e9940b41604d"
+file_sha256 = "131a8adf422b4fed3712afd784cfec3c2a5751182f4078ceb3197e1144953a69"
+
+[folds.expected.T3_CARDINAL_1YR]
+seed = 80004125
+n_rows = 100000
+n_leak = 124
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 124
+n_excluded_spec = 80
+n_excluded_manyband = 43
+n_train = 63926
+n_train_spec = 41478
+n_train_manyband = 22248
+n_valid = 15985
+n_valid_spec = 10369
+n_valid_manyband = 5565
+n_holdout = 19965
+n_holdout_spec = 12949
+n_holdout_manyband = 6955
+n_strata = 29
+fold_sha256 = "65df8a7ee95e8fb44de21dabf980973013ceeec827d1731ae927d70a3e67a75a"
+leak_sha256 = "aa18641f435f9ba965742f2e4af559f38b4f58d6b5539eec44aa2a523ec2c437"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "dce9bce9b92d184420493a370138c8b56a5d78b2389c4793bd66f8b9c626d591"
+file_sha256 = "b4ebd2cac4133b8847654a8b641def2742d6fb7947821752d7c910feaa6a8ed2"
+
+[folds.expected.T3_CARDINAL_10YR]
+seed = 1889354065
+n_rows = 100000
+n_leak = 100
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 100
+n_excluded_spec = 58
+n_excluded_manyband = 42
+n_train = 63950
+n_train_spec = 40544
+n_train_manyband = 23205
+n_valid = 15982
+n_valid_spec = 10132
+n_valid_manyband = 5800
+n_holdout = 19968
+n_holdout_spec = 12660
+n_holdout_manyband = 7247
+n_strata = 28
+fold_sha256 = "3042a949bc52a9d459c7ada53905469a610fbcab4822c54af3e4dcfcf9951ab6"
+leak_sha256 = "d834371c0c90aa8551e54ff9835a6f68ca800370abefb2225f26e5981b6de643"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "3a13eb9d8d72814066a8e3cd5447caf784285d31cd2c56ab82f3704b13dfd5e3"
+file_sha256 = "7446b02fac2f9d08ce96b7c71f53592ef5378b30bf70c88ece0509e73aa4e027"
+
+[folds.expected.T3_FLAGSHIP_1YR]
+seed = 943661592
+n_rows = 100000
+n_leak = 102
+n_groups = 96872
+n_multi_row_groups = 2915
+n_excluded = 102
+n_excluded_spec = 45
+n_excluded_manyband = 57
+n_train = 63948
+n_train_spec = 30372
+n_train_manyband = 33357
+n_valid = 15985
+n_valid_spec = 7588
+n_valid_manyband = 8341
+n_holdout = 19965
+n_holdout_spec = 9454
+n_holdout_manyband = 10445
+n_strata = 26
+fold_sha256 = "376dc8bac36a0db843371d229914d12495d515e98c4529fb2d82a0018555fda6"
+leak_sha256 = "cdfcef9a678f1e2ea415cd4e3108d7b67f3ee0ce0a43586a223b316699c3a568"
+group_sha256 = "0e853f1754b2d0efcf1728fb01cda00adfcab9d5c633e32393c6e2f9ce13f3ba"
+stratum_sha256 = "c69acd182e4924ec8c7f2aec4a2e7ca816833a57e9ddd2cff25ba7da82dac5b3"
+file_sha256 = "9407b8ccb143c2c9f2f2d38eb3d6251154a1d3f599f65f65cb87ce8bedf248ac"
+
+[folds.expected.T3_FLAGSHIP_10YR]
+seed = 1211848951
+n_rows = 100000
+n_leak = 88
+n_groups = 96845
+n_multi_row_groups = 2952
+n_excluded = 88
+n_excluded_spec = 31
+n_excluded_manyband = 57
+n_train = 63958
+n_train_spec = 29120
+n_train_manyband = 34595
+n_valid = 15981
+n_valid_spec = 7267
+n_valid_manyband = 8657
+n_holdout = 19973
+n_holdout_spec = 9118
+n_holdout_manyband = 10782
+n_strata = 25
+fold_sha256 = "069d119d6ef78e9bf96716becb21167002495d31ca020c25deb797c5fb5496b8"
+leak_sha256 = "bde968fe3464322f26501c782de90a821b6614053f5dc5599c30bae2dd189ce6"
+group_sha256 = "96c19597c0ef871bf677ba5014754c8a48339d027b9449f3a0477abd0af7817f"
+stratum_sha256 = "9614fc174400cad882c5083e6be41a7f4f84fba042c62ab52141a613e44c556b"
+file_sha256 = "fe55b42054b1d8eea45826d521e8b25a168a76077314aa317bed2e789af636cf"
+
+[folds.expected.T4_CARDINAL_1YR]
+seed = 986101663
+n_rows = 100000
+n_leak = 133
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 133
+n_excluded_spec = 91
+n_excluded_manyband = 42
+n_train = 63931
+n_train_spec = 42313
+n_train_manyband = 21444
+n_valid = 15979
+n_valid_spec = 10581
+n_valid_manyband = 5355
+n_holdout = 19957
+n_holdout_spec = 13209
+n_holdout_manyband = 6695
+n_strata = 28
+fold_sha256 = "f2a9f423145fcdc28532e6e44b11a9339ec7162b7f4c1c0797847d07d4f7a4c1"
+leak_sha256 = "66f1427be5b5a194567961af9c4bf9bcee69372197c44a9301a13b7950092804"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "dcc2ea3a95797cd2bffe52f3ebf00f6e442e7e5b85f657ce1ba3f0e697a83fad"
+file_sha256 = "683446108efff6615cd84b6bd90e616a7e42427ea3c11a340c03411def9be961"
+
+[folds.expected.T4_CARDINAL_10YR]
+seed = 329047311
+n_rows = 100000
+n_leak = 124
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 124
+n_excluded_spec = 94
+n_excluded_manyband = 30
+n_train = 63936
+n_train_spec = 41342
+n_train_manyband = 22414
+n_valid = 15979
+n_valid_spec = 10329
+n_valid_manyband = 5604
+n_holdout = 19961
+n_holdout_spec = 12907
+n_holdout_manyband = 7000
+n_strata = 28
+fold_sha256 = "0cb150e04bf5389806dd8caa3ffdc489a95e90bf3bbac4f37e3de1aa3b741c5d"
+leak_sha256 = "cfe9107019f29d5d4c676e4d2f3a1a598315bd2e274ed455274fb9f04c745721"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "fb4082a34103e1a3d9d40fe61d39f6584b7763f7f26320a16cdeb42fd5595b08"
+file_sha256 = "1e206702aadc2f1dee4162606a4028a4ec2deaa23e8ce95b54458bc31d8922e9"
+
+[folds.expected.T4_FLAGSHIP_1YR]
+seed = 1849759130
+n_rows = 100000
+n_leak = 81
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 81
+n_excluded_spec = 32
+n_excluded_manyband = 47
+n_train = 63956
+n_train_spec = 29971
+n_train_manyband = 33772
+n_valid = 15984
+n_valid_spec = 7488
+n_valid_manyband = 8444
+n_holdout = 19979
+n_holdout_spec = 9360
+n_holdout_manyband = 10553
+n_strata = 26
+fold_sha256 = "4a65cb0d3581ba7d8ecb437d3aec117dc28c348bdac6aa85b904b49c18063cab"
+leak_sha256 = "bfdfe7f2ad76c89e57ed800ce64e4b51a1cb3eb4413961eece7bb5e5d20944f2"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "ec38b99b64d06dafb8085c7ecfb7c31915294417a533e0ed09e9ec853ec5cb43"
+file_sha256 = "04b982c71ec9b187121061f438667c16840f8e9e675907690b347f81dc6782cf"
+
+[folds.expected.T4_FLAGSHIP_10YR]
+seed = 1799025844
+n_rows = 100000
+n_leak = 84
+n_groups = 100000
+n_multi_row_groups = 0
+n_excluded = 84
+n_excluded_spec = 39
+n_excluded_manyband = 45
+n_train = 63958
+n_train_spec = 29230
+n_train_manyband = 34492
+n_valid = 15981
+n_valid_spec = 7303
+n_valid_manyband = 8619
+n_holdout = 19977
+n_holdout_spec = 9129
+n_holdout_manyband = 10776
+n_strata = 26
+fold_sha256 = "529ea9a0eef60bad7529da7ef05e61fb2357de1c20093b05f66d4e7519c2cfb5"
+leak_sha256 = "df45bda5db54f97f59961e51c2ba3201ac02daf7f82b6e83836f2095d5e5cb27"
+group_sha256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
+stratum_sha256 = "13a82d882f4df196a4559bf69c61e78d8217cc943bf2b410c73b85b6914eed8b"
+file_sha256 = "83272d8d7954084badfd57087cde3f12f1c95faffd144ef12488203bc91e6cc8"
+
+[features.expected.T1_CARDINAL_1YR.rubin]
+f16 = "101c03bd90893034"
+e16 = "520da9777f4f3e80"
+n_limited = [18036, 395, 0, 0, 0, 2]
+test_f16 = "6ff540c479fdb9e6"
+
+[features.expected.T1_CARDINAL_10YR.rubin]
+f16 = "60f6018836aca9d2"
+e16 = "b497b528f1709210"
+n_limited = [6561, 2, 0, 0, 0, 0]
+test_f16 = "74e7e555ceb82632"
+
+[features.expected.T1_FLAGSHIP_1YR.rubin]
+f16 = "c03b9a77fd79e1db"
+e16 = "123f88af62cabc5b"
+n_limited = [9773, 117, 0, 0, 0, 2]
+test_f16 = "feb159b6d7d31864"
+
+[features.expected.T1_FLAGSHIP_10YR.rubin]
+f16 = "d52fcb0af946df4f"
+e16 = "39b640c345592124"
+n_limited = [3125, 0, 0, 0, 0, 0]
+test_f16 = "cb10025f3331d8d8"
+
+[features.expected.T2_CARDINAL_1YR.rubin]
+f16 = "7ddfee2645c8d32d"
+e16 = "3f65f3fc15e01e60"
+n_limited = [18202, 585, 1, 0, 4, 433]
+test_f16 = "d3499a09c345a44d"
+
+[features.expected.T2_CARDINAL_10YR.rubin]
+f16 = "da3186442a3f5c5f"
+e16 = "d967c1383158f293"
+n_limited = [6176, 46, 0, 0, 0, 0]
+test_f16 = "3c42a4b1ebd7e8e3"
+
+[features.expected.T2_FLAGSHIP_1YR.rubin]
+f16 = "48d1e2bc99bf4da7"
+e16 = "fb614395a5305a6c"
+n_limited = [9678, 246, 0, 0, 1, 500]
+test_f16 = "fa31261e143673a7"
+
+[features.expected.T2_FLAGSHIP_10YR.rubin]
+f16 = "af5f58f54c501b38"
+e16 = "58327fdd117a073c"
+n_limited = [2960, 6, 0, 0, 0, 0]
+test_f16 = "e038e044e491566d"
+
+[features.expected.T3_CARDINAL_1YR.rubin]
+f16 = "8d569be437936741"
+e16 = "ab5cf23a52d2b5b1"
+n_limited = [30081, 5137, 1443, 0, 2827, 8414]
+test_f16 = "9ca0b0a06397de68"
+
+[features.expected.T3_CARDINAL_10YR.rubin]
+f16 = "31b6e9f76292b212"
+e16 = "cc9296ed3e052fe6"
+n_limited = [17740, 639, 11, 0, 4, 647]
+test_f16 = "890e4588cd43ced4"
+
+[features.expected.T3_FLAGSHIP_1YR.rubin]
+f16 = "8301edee9f459895"
+e16 = "858b32938c08e339"
+n_limited = [27577, 3645, 1155, 0, 5449, 14452]
+test_f16 = "8aae965f710089c9"
+
+[features.expected.T3_FLAGSHIP_10YR.rubin]
+f16 = "822552eabd8762b5"
+e16 = "e2948ccf4dd20719"
+n_limited = [10862, 261, 1, 0, 4, 1393]
+test_f16 = "d675165aeb0c0002"
+
+[features.expected.T4_CARDINAL_1YR.rubin]
+f16 = "891c3f11c6f1e5a2"
+e16 = "9ae8d84bc3c2ccae"
+n_limited = [29137, 4106, 982, 0, 2926, 7765]
+test_f16 = "921c1b622d00eee8"
+
+[features.expected.T4_CARDINAL_10YR.rubin]
+f16 = "0fa35e655d8633b6"
+e16 = "57088964048232e4"
+n_limited = [16154, 492, 19, 0, 1, 573]
+test_f16 = "b76c9e0a15a0684d"
+
+[features.expected.T4_FLAGSHIP_1YR.rubin]
+f16 = "67dfb12f2e7f47d5"
+e16 = "e26e5e319dc04a29"
+n_limited = [25808, 2550, 665, 0, 5822, 14273]
+test_f16 = "8432dc56ba96c665"
+
+[features.expected.T4_FLAGSHIP_10YR.rubin]
+f16 = "dac187d16a51b67b"
+e16 = "879643f56ab5fa54"
+n_limited = [9399, 185, 0, 0, 2, 1353]
+test_f16 = "2021e2f9fbbfc029"
+
+[features.expected.T2_FLAGSHIP_10YR.rubin_roman]
+f16 = "078b641ab8b67f90"
+e16 = "f5e353b7639a5176"
+n_limited = [2960, 6, 0, 0, 0, 0, 0, 0, 0]
+
+[features.expected.T3_FLAGSHIP_10YR.rubin_roman]
+f16 = "cf8e5c47ca49bbce"
+e16 = "e2aad64727ba88eb"
+n_limited = [10862, 261, 1, 0, 4, 1393, 0, 0, 0]
