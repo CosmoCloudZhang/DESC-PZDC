@@ -43,7 +43,7 @@ LABEL_POLICY = {1: "spec", 2: "spec", 3: "specmany", 4: "specmany"}
 REDSHIFT_MAX = {"cardinal": 2.35, "flagship": 3.0}
 DEPTH_WINDOW = (22.4, 22.6)
 DEPTH_MIN_ROWS = 50
-DEPTH_REFERENCE = {"1yr": None, "10yr": None}
+DEPTH_REFERENCE = {"1yr": 0.043827, "10yr": 0.016916}
 DUPLICATE_COLUMNS = (
     "ra", "dec", "mag_u_lsst", "mag_g_lsst", "mag_r_lsst", "mag_i_lsst",
     "mag_z_lsst", "mag_y_lsst", "mag_Y_roman", "mag_J_roman", "mag_H_roman",
