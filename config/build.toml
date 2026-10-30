@@ -1,0 +1,97 @@
+fold_codes = [0, 1]
+
+[expected.taskset_1_cardinal_1yr]
+fold_sha256 = "35a4c3159fea389357a2a208c2b949193dae0a25f3d0913ebbd70fbdee36d6ef"
+n_selected = 79513
+n_labelled = 79513
+inner_seed = 1092496275
+
+[expected.taskset_1_cardinal_10yr]
+fold_sha256 = "570dad4d1a5f255b7c8a1554f790324b92dfdd1e9dbc6867e1699ea5ebd36cc9"
+n_selected = 79487
+n_labelled = 79487
+inner_seed = 20047131
+
+[expected.taskset_1_flagship_1yr]
+fold_sha256 = "e5e06f8a6b2cd33aa2c65d6367c1a87914395a58e6d704f99ee28bd24b484cc1"
+n_selected = 79520
+n_labelled = 79520
+inner_seed = 1708651742
+
+[expected.taskset_1_flagship_10yr]
+fold_sha256 = "9378f3e0cf009d978df07849bd8b3c24be5907cd68b7ff2705aa84f0a8a04ec5"
+n_selected = 79547
+n_labelled = 79547
+inner_seed = 1279518369
+
+[expected.taskset_2_cardinal_1yr]
+fold_sha256 = "127e3706d1f55eb62e9298fa61d5b6bd48e03f8338a3f3ecd71eabbe10013cc2"
+n_selected = 79917
+n_labelled = 79917
+inner_seed = 1704755834
+
+[expected.taskset_2_cardinal_10yr]
+fold_sha256 = "1f0c3e9f76061688071711f2e3a9c0b5777fea348a3d2181d342284038dd43b6"
+n_selected = 79918
+n_labelled = 79918
+inner_seed = 769154421
+
+[expected.taskset_2_flagship_1yr]
+fold_sha256 = "347202606707003fed1d4c6496225c91eefb49d83f6c041c04d7a2baf3cdd7ca"
+n_selected = 79934
+n_labelled = 79934
+inner_seed = 173427654
+
+[expected.taskset_2_flagship_10yr]
+fold_sha256 = "b636205654caa83483685738ce2232d3ac22457cb9b8a2c6136af04130a92805"
+n_selected = 79950
+n_labelled = 79950
+inner_seed = 2028625659
+
+[expected.taskset_3_cardinal_1yr]
+fold_sha256 = "65df8a7ee95e8fb44de21dabf980973013ceeec827d1731ae927d70a3e67a75a"
+n_selected = 79911
+n_labelled = 79660
+inner_seed = 370925316
+
+[expected.taskset_3_cardinal_10yr]
+fold_sha256 = "3042a949bc52a9d459c7ada53905469a610fbcab4822c54af3e4dcfcf9951ab6"
+n_selected = 79932
+n_labelled = 79681
+inner_seed = 1799586732
+
+[expected.taskset_3_flagship_1yr]
+fold_sha256 = "376dc8bac36a0db843371d229914d12495d515e98c4529fb2d82a0018555fda6"
+n_selected = 79933
+n_labelled = 79658
+inner_seed = 676870002
+
+[expected.taskset_3_flagship_10yr]
+fold_sha256 = "069d119d6ef78e9bf96716becb21167002495d31ca020c25deb797c5fb5496b8"
+n_selected = 79939
+n_labelled = 79639
+inner_seed = 1076151305
+
+[expected.taskset_4_cardinal_1yr]
+fold_sha256 = "f2a9f423145fcdc28532e6e44b11a9339ec7162b7f4c1c0797847d07d4f7a4c1"
+n_selected = 79910
+n_labelled = 79693
+inner_seed = 756664012
+
+[expected.taskset_4_cardinal_10yr]
+fold_sha256 = "0cb150e04bf5389806dd8caa3ffdc489a95e90bf3bbac4f37e3de1aa3b741c5d"
+n_selected = 79915
+n_labelled = 79689
+inner_seed = 791748380
+
+[expected.taskset_4_flagship_1yr]
+fold_sha256 = "4a65cb0d3581ba7d8ecb437d3aec117dc28c348bdac6aa85b904b49c18063cab"
+n_selected = 79940
+n_labelled = 79675
+inner_seed = 1062608698
+
+[expected.taskset_4_flagship_10yr]
+fold_sha256 = "529ea9a0eef60bad7529da7ef05e61fb2357de1c20093b05f66d4e7519c2cfb5"
+n_selected = 79939
+n_labelled = 79644
+inner_seed = 68312953
