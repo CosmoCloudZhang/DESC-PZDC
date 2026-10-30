@@ -251,8 +251,8 @@ Stop, commit what you have, fill in the report and hand back when:
 ## 10. Report (filled in by the worker)
 
 - **Status:** in progress.
-- **Base commit and commits:** base `922318511effad577ba32844de5487d61c3b64b9` (`development`, including merged c01); read `git log 4859f32..development` before implementation. Commits are listed below as steps complete.
-- **What changed:** created the prescribed card worktree and completed step 1.
+- **Base commit and commits:** base 922318511effad577ba32844de5487d61c3b64b9 (development including c01); reviewed git log 4859f32..development. Step 1: 2b752f1; 2: 1964ad0; 3: af04fd6; 4: 972b417; 5: dc54136; 6: e08410a; 7: 743f3fa. Step 8/report pending.
+- **What changed:** self-contained R0 runtime and restricted portable model serialization; fixed data/depth checks; byte-preserving entry generator; estimate/pair/stats/submission gates; deterministic flat tarballs; approved registry entry; synthetic acceptance tests. Timing recorder and Slurm job in progress.
 - **Commands run** (exact, in order; every later remote script begins `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c02_runtime_template && . ./ENV.sh &&`; all remote scripts use `ssh -x -o BatchMode=yes perlmutter 'bash -s'`):
   1. Local `cat /Users/CosmoCloudZhang/Project/DESC-PZDC/AGENTS.md`.
   2. Attempted the prescribed worktree prefix and remote `cat /pscratch/sd/y/yhzhang/DESC-PZDC/development/AGENTS.md`; sandbox networking failed, then the authorized SSH retry found the worktree absent.
@@ -264,6 +264,25 @@ Stop, commit what you have, fill in the report and hand back when:
   8. `sed -n '241,300p' documents/tasks/c02_runtime_template.md && git log 4859f32..development --format=fuller --stat && cat pyproject.toml && cat pipeline/paths.py && cat scripts/template.sh && cat ENV.sh && cat config/entries.toml`.
   9. `"$PYTHON" -s -P -` (stdin package-import check for numpy, h5py, qp, flexcode, xgboost, sklearn, yaml, pz_data_challenge and rail.estimation.algos.flexzboost; existence check of the two section-7 output folders): all imports passed; both folders absent.
   10. Local `ssh -G perlmutter | rg '^certificatefile '` and `ssh-keygen -L -f /Users/CosmoCloudZhang/.ssh/nersc-cert.pub`: certificate expires 31 October 2026, 20:25:20 Europe/Amsterdam.
-- **Results:** step-1 template hashes match; evaluator is `80a8d45`; submission clean; environment silent; no missing packages or pre-existing output folder. Remaining acceptance checks pending.
-- **Deviations from the card, and why:** the initial reads and worktree-creation command necessarily precede the worktree/ENV prefix because the worktree did not exist. All later remote commands use the prefix. The moved base includes c01, but runtime will not import its data or record modules.
+  11. Shell heredocs created step-2 runtime.py and __init__.py; "$PYTHON" -s -P - with inspect.getsource inspected installed FlexCode/RAIL definitions. An exploratory lookup of nonexistent FlexZBoostInformer._train raised AttributeError; inspecting run supplied the source. No acceptance check was involved.
+  12. ruff check pipeline/submission/runtime.py pipeline/submission/__init__.py; "$PYTHON" -s -P - import/seed check: all three fixed seeds passed. git status --short --ignored && git add pipeline/submission/runtime.py pipeline/submission/__init__.py && git commit -m "Implement self-contained R0 submission runtime".
+  13. Shell heredoc created step-3 runtime_check.py, extracting immutable table literals directly from this card; ruff check pipeline/submission/runtime_check.py.
+  14. "$PYTHON" -s -P -m pipeline.submission.runtime_check depth: all 16 medians passed their ranges; rounded references exact.
+  15. "$PYTHON" -s -P - replaced the unique DEPTH_REFERENCE placeholder with the measured values; ruff check pipeline/submission/runtime.py pipeline/submission/runtime_check.py && git status --short --ignored && git add pipeline/submission/runtime.py pipeline/submission/runtime_check.py && git commit -m "Pin measured depth references and verify public runtime conventions".
+  16. "$PYTHON" -s -P -m pipeline.submission.runtime_check data: all fixed values passed.
+  17. "$PYTHON" -s -P - with inspect.getsource inspected the installed organiser validator; cat/sed reviewed the allowed newly written source. No data or model was scored.
+  18. Shell heredoc created template.py; ruff check pipeline/submission/template.py && git status --short --ignored && git add pipeline/submission/template.py && git commit -m "Generate pinned entry files with the runtime inlined verbatim".
+  19. Shell heredoc created checks.py; ruff check pipeline/submission/checks.py && git status --short --ignored && git add pipeline/submission/checks.py && git commit -m "Add estimate, reproduction and harness statistics gates".
+  20. Shell heredoc created packaging.py; cat >> config/entries.toml appended the approved TOML block; ruff check pipeline/submission/packaging.py pipeline/submission/template.py && git status --short --ignored && git add pipeline/submission/packaging.py config/entries.toml && git commit -m "Package reproducible flat entry archives and register som_augmentation".
+  21. Shell heredocs created the four allowed test files, followed by targeted Ruff checks. Synthetic inputs and generated entry files were built only in pytest tmp_path.
+  22. "$PYTHON" -s -P -m pytest tests/test_submission_checks.py -q: 13 passed.
+  23. "$PYTHON" -s -P -m pytest -q tests/test_submission_template.py tests/test_submission_packaging.py: 35 passed.
+  24. ruff check pipeline tests && "$PYTHON" -s -P -m pytest -x: Ruff passed; 137 passed in 75.93 s, none skipped, including exact RAIL equivalence and end-to-end saved-model reproduction.
+  25. ruff check pipeline tests && git status --short --ignored && git add tests/test_submission_runtime.py tests/test_submission_template.py tests/test_submission_checks.py tests/test_submission_packaging.py && git commit -m "Test runtime equivalence, isolated entry imports and submission gates".
+  26. Shell heredocs updated runtime_check.py with time/verify/_write_record and created scripts/runtime_check/runtime_check.sh from scripts/template.sh using the card's exact resource settings.
+  27. ruff check pipeline/submission/runtime_check.py; bash -n scripts/runtime_check/runtime_check.sh; "$PYTHON" -s -P -m pipeline.submission.runtime_check --help: all passed.
+  28. git diff -- pipeline/submission/runtime_check.py && cat scripts/runtime_check/runtime_check.sh: reviewed; independent read-only review also found no material issue.
+  29. ruff check pipeline tests && bash -n scripts/runtime_check/runtime_check.sh && "$PYTHON" -s -P -m pytest: Ruff and shell syntax passed; 137 passed in 63.16 s, none skipped.
+- **Results:** evaluator pins and clean submission: PASS; packages/environment: PASS; Ruff: PASS; full pytest: PASS (137, none skipped); depth: PASS; data: PASS (16 scenarios and 18 feature rows); launcher syntax: PASS. Timing, record verification and pair CLI pending. No output run folder created yet. Only allowed cache folders ignored.
+- **Deviations from the card, and why:** bootstrap reads and worktree creation necessarily preceded the worktree/ENV prefix because the worktree did not exist; all later remote commands use the prefix. The moved base includes c01; runtime imports neither its data nor its record modules. Independent files were drafted in parallel; steps committed in card order. The initial full pytest used -x to stop immediately on a failed exact-equivalence check; the final full suite used the exact prescribed pytest command.
 - **Open questions for review:** none yet.

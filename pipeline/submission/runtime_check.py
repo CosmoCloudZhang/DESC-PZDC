@@ -1,14 +1,37 @@
-"""Verify the pinned runtime data conventions and depth inference."""
+"""Verify runtime conventions and record the fixed four-CPU harness timing."""
 
 import argparse
+import datetime
 import hashlib
+import importlib
 import json
 import math
+import os
+import resource
+import socket
+import subprocess
 import sys
+import time
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
+from typing import Any
 
 from pipeline import paths
 from pipeline.submission import runtime
+
+STARTED = datetime.datetime.now(datetime.UTC)
+EXPECTED_METADATA = {
+    "task": 2, "simulation": "cardinal", "depth": "10yr", "recipe": "R0",
+    "label_policy": "spec", "redshift_max": 2.35, "seed": 769154421,
+}
+EXPECTED_TIMING_ROWS = {
+    "n_input": 100000, "n_labelled": 100000, "n_duplicate": 108,
+    "n_train": 99892, "n_fit": 74919, "n_tune": 24973, "n_groups": 99892,
+}
+RECORD_KEYS = (
+    "stage", "run", "command", "config", "seeds", "git", "started", "finished",
+    "host", "python", "inputs", "outputs", "environment", "extra",
+)
 
 CHECKSUM_SHA256 = "d94dac14344eeb46bc1bba777ee02363bd57b6130bc555d880264ba6b78617b4"
 DISTINCT_GROUP_SHA256 = "baa5f49fbad78af4964d9ec7eaf2d6327b2d2ca1f4dcf54e2394dfff2e36d58e"
@@ -493,8 +516,319 @@ def _data() -> int:
     return 0
 
 
+
+def _git_describe() -> str:
+    """Return this worktree's full source description including dirty state.
+
+    Returns
+    -------
+    str
+        The full Git description with an optional dirty suffix.
+
+    Raises
+    ------
+    RuntimeError
+        If Git cannot describe the source checkout.
+    """
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(paths.code()), "describe", "--always", "--dirty",
+             "--abbrev=40"], check=True, capture_output=True, text=True,
+        )
+    except (OSError, subprocess.CalledProcessError) as error:
+        raise RuntimeError("cannot describe source checkout") from error
+    return result.stdout.strip()
+
+
+def _write_record(
+    stage: str,
+    run: str,
+    *,
+    command: Sequence[str],
+    config: Mapping[str, Any],
+    seeds: Mapping[str, int],
+    inputs: Iterable[Path],
+    outputs: Iterable[Path],
+    extra: Mapping[str, Any] | None = None,
+) -> Path:
+    """Write immutable provenance using the project's exact shared schema.
+
+    Arguments
+    ---------
+    stage, run
+        Stage and run identifiers for the record folder.
+    command
+        Original process arguments, normally list(sys.orig_argv).
+    config, seeds
+        The fixed runtime configuration and seeds actually used.
+    inputs, outputs
+        Files hashed and recorded in the supplied order.
+    extra
+        Additional run details, excluding model tuning losses.
+
+    Returns
+    -------
+    Path
+        Newly created record.json.
+
+    Raises
+    ------
+    FileNotFoundError
+        If any input or output is missing, before writing anything.
+    FileExistsError
+        If this run already has a record.
+    RuntimeError
+        If the checkout cannot be described by Git.
+    """
+    # Hash every required file before writing any record or folder.
+    input_hashes = {str(Path(p).absolute()): _sha256(Path(p)) for p in inputs}
+    output_hashes = {str(Path(p).absolute()): _sha256(Path(p)) for p in outputs}
+    folder = paths.code() / "environments" / "railconda"
+    environment = {
+        f"environments/railconda/{p.name}": _sha256(p)
+        for p in sorted(folder.iterdir(), key=lambda p: p.name) if p.is_file()
+    }
+    record = {
+        "stage": stage,
+        "run": run,
+        "command": list(command),
+        "config": dict(config),
+        "seeds": dict(seeds),
+        "git": _git_describe(),
+        "started": STARTED.isoformat(timespec="seconds"),
+        "finished": datetime.datetime.now(datetime.UTC).isoformat(timespec="seconds"),
+        "host": socket.gethostname(),
+        "python": sys.version,
+        "inputs": input_hashes,
+        "outputs": output_hashes,
+        "environment": environment,
+        "extra": {} if extra is None else dict(extra),
+    }
+    target = paths.run_folder("records", stage, run) / "record.json"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.open("x") as stream:
+        json.dump(record, stream, indent=2, default=str)
+        stream.write("\n")
+    return target
+
+
+def _timing_paths(run: str) -> tuple[Path, Path, Path, Path, Path]:
+    """Name the timing run's new folders and three output products.
+
+    Arguments
+    ---------
+    run
+        Card run identifier.
+
+    Returns
+    -------
+    tuple[Path, Path, Path, Path, Path]
+        Data folder, record folder, model and subtask 3 and 2 estimates.
+    """
+    data = paths.run_folder("data", "runtime_check", run)
+    records = paths.run_folder("records", "runtime_check", run)
+    stem = "pz_challenge_taskset_2_cardinal"
+    model = data / f"{stem}_pz_model_10yr.pkl"
+    output3 = data / "outputs_3" / f"{stem}_pz_estimate_10yr.hdf5"
+    output2 = data / "outputs_2" / output3.name
+    return data, records, model, output3, output2
+
+
+def _timing_checks(output3: Path, output2: Path, test: Path) -> dict:
+    """Apply the estimate gate twice and compare both qp-read estimates.
+
+    Arguments
+    ---------
+    output3, output2, test
+        Training/estimation output, model-only output and public test file.
+
+    Returns
+    -------
+    dict
+        Only ok, problems and pair bitwise status from the three checks.
+    """
+    from pipeline.submission import checks
+    
+    result3 = checks.check_estimate(output3, test)
+    result2 = checks.check_estimate(output2, test)
+    pair = checks.check_pair(output3, output2)
+    return {
+        "outputs_3": {key: result3[key] for key in ("ok", "problems")},
+        "outputs_2": {key: result2[key] for key in ("ok", "problems")},
+        "pair": {key: pair[key] for key in ("ok", "problems", "bitwise")},
+    }
+
+
+def _time(task: int, simulation: str, depth: str, run: str) -> int:
+    """Time the fixed full-size harness call and record reproduction checks.
+
+    Arguments
+    ---------
+    task, simulation, depth, run
+        The single scenario and immutable run authorized by this card.
+
+    Returns
+    -------
+    int
+        Zero if all estimate/reproduction checks pass, otherwise one.
+
+    Raises
+    ------
+    FileExistsError
+        If either output run folder already exists.
+    RuntimeError
+        If the source checkout is dirty.
+    ValueError
+        If arguments or public input checksums differ from the card.
+    """
+    _equal("timing scenario", (task, simulation, depth, run),
+           (2, "cardinal", "10yr", "20261031-01"))
+    data, records, model_path, output3, output2 = _timing_paths(run)
+    if data.exists() or records.exists():
+        raise FileExistsError("a timing output run folder already exists")
+    if _git_describe().endswith("-dirty"):
+        raise RuntimeError("dirty source checkout")
+    manifest, checksums = _checksum_manifest()
+    train = _catalog_path(task, simulation, "training", depth)
+    test = _catalog_path(task, simulation, "test", depth)
+    for path in (train, test):
+        _equal(str(path), _sha256(path), checksums[f"public/{path.name}"])
+    # All refusals above leave the two immutable output locations untouched.
+    data.mkdir(parents=True, exist_ok=False)
+    records.mkdir(parents=True, exist_ok=False)
+    output3.parent.mkdir(exist_ok=False)
+    output2.parent.mkdir(exist_ok=False)
+    imports = {}
+    for name in ("numpy", "h5py", "qp", "flexcode", "xgboost", "sklearn"):
+        started = time.perf_counter()
+        importlib.import_module(name)
+        imports[name] = time.perf_counter() - started
+    import joblib
+    
+    # Execute the same runtime functions and metadata defaults as the harness.
+    started = time.perf_counter()
+    model = runtime.run_training_and_estimation(task, train, test, output3)
+    subtask3 = time.perf_counter() - started
+    started = time.perf_counter()
+    runtime.save_model(model_path, model)
+    saving = time.perf_counter() - started
+    started = time.perf_counter()
+    runtime.run_estimation_only(model_path, test, output2)
+    subtask2 = time.perf_counter() - started
+    checked = _timing_checks(output3, output2, test)
+    extra = {
+        "timings": {"imports": imports, "subtask_3": subtask3,
+                    "saving": saving, "subtask_2": subtask2},
+        "rows": model["rows"],
+        "fzb_timings": model["fzb"]["timings"],
+        "n_boosters": len(model["fzb"]["boosters"]),
+        "sizes": {str(p): p.stat().st_size for p in (model_path, output3, output2)},
+        "model_metadata": {key: model[key] for key in EXPECTED_METADATA},
+        "checks": checked,
+        "affinity_count": len(os.sched_getaffinity(0)),
+        "joblib_cpu_count": joblib.cpu_count(),
+        "OMP_NUM_THREADS": os.environ.get("OMP_NUM_THREADS"),
+        "LOKY_MAX_CPU_COUNT": os.environ.get("LOKY_MAX_CPU_COUNT"),
+        "peak_rss_self": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss,
+        "peak_rss_children": resource.getrusage(resource.RUSAGE_CHILDREN).ru_maxrss,
+        "SLURM_JOB_ID": os.environ.get("SLURM_JOB_ID"),
+        "projection_seconds": 16 * (subtask3 + subtask2),
+    }
+    config = {
+        "task": task, "simulation": simulation, "depth": depth, "recipe": "R0",
+        "FZB_CONFIG": runtime.FZB_CONFIG, "ZGRID": runtime.ZGRID,
+        "LABEL_POLICY": runtime.LABEL_POLICY, "REDSHIFT_MAX": runtime.REDSHIFT_MAX,
+        "DEPTH_REFERENCE": runtime.DEPTH_REFERENCE,
+        "runtime_sha256": _sha256(paths.code() / "pipeline/submission/runtime.py"),
+    }
+    record = _write_record(
+        "runtime_check", run, command=list(sys.orig_argv), config=config,
+        seeds={"inner": model["seed"]}, inputs=(train, test, manifest),
+        outputs=(model_path, output3, output2), extra=extra,
+    )
+    print(json.dumps({"record": str(record), "timings": extra["timings"],
+                      "checks": checked}), flush=True)
+    if subtask3 > 1000:
+        print(f"WARNING: subtask 3 took {subtask3:.3f} s, exceeding 1000 s; "
+              "the runtime decision belongs to the user.", file=sys.stderr, flush=True)
+    return 0 if all(result["ok"] for result in checked.values()) else 1
+
+
+def _verify(run: str) -> int:
+    """Re-hash a completed timing run and enforce all fixed acceptance values.
+
+    Arguments
+    ---------
+    run
+        Immutable runtime-check run identifier.
+
+    Returns
+    -------
+    int
+        Zero when every recorded and repeated check passes, otherwise one.
+
+    Raises
+    ------
+    ValueError
+        If the run identifier differs from the card.
+    """
+    _equal("verification run", run, "20261031-01")
+    _, records, model_path, output3, output2 = _timing_paths(run)
+    with (records / "record.json").open() as stream:
+        record = json.load(stream)
+    # Print only configuration, seeds and safe timing/provenance details.
+    print(json.dumps({key: record[key] for key in ("config", "seeds", "extra")},
+                     indent=2), flush=True)
+    problems = []
+    if tuple(record) != RECORD_KEYS:
+        problems.append("record schema keys or order differ")
+    if record["git"].endswith("-dirty"):
+        problems.append("record describes a dirty source checkout")
+    if record["stage"] != "runtime_check" or record["run"] != run:
+        problems.append("record stage/run differ")
+    expected_paths = [str(p.absolute()) for p in (model_path, output3, output2)]
+    if list(record["outputs"]) != expected_paths:
+        problems.append("record output paths or order differ")
+    else:
+        for path in (model_path, output3, output2):
+            try:
+                if _sha256(path) != record["outputs"][str(path.absolute())]:
+                    problems.append(f"output hash differs: {path.name}")
+            except OSError as error:
+                problems.append(f"cannot hash {path.name}: {error}")
+    extra = record["extra"]
+    for label, actual, expected in (
+        ("model_metadata", extra["model_metadata"], EXPECTED_METADATA),
+        ("rows", extra["rows"], EXPECTED_TIMING_ROWS),
+        ("seeds", record["seeds"], {"inner": 769154421}),
+        ("affinity_count", extra["affinity_count"], 4),
+        ("joblib_cpu_count", extra["joblib_cpu_count"], 4),
+    ):
+        if actual != expected:
+            problems.append(f"{label} differs from its fixed card value")
+    test = _catalog_path(2, "cardinal", "test", "10yr")
+    checked = _timing_checks(output3, output2, test)
+    for label, result in checked.items():
+        if not result["ok"]:
+            problems.append(f"{label}: {result['problems']}")
+    for label, result in extra["checks"].items():
+        if not result["ok"]:
+            problems.append(f"recorded {label}: {result['problems']}")
+    try:
+        model = runtime.load_model(model_path)
+        if {key: model[key] for key in EXPECTED_METADATA} != EXPECTED_METADATA:
+            problems.append("loaded model metadata differs from fixed card values")
+        if model["rows"] != EXPECTED_TIMING_ROWS:
+            problems.append("loaded model row counts differ from fixed card values")
+    except Exception as error:
+        problems.append(f"cannot load or validate model: {type(error).__name__}: {error}")
+    print(json.dumps({"ok": not problems, "problems": problems,
+                      "checks": checked}), flush=True)
+    return 0 if not problems else 1
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Dispatch the card's read-only depth and data checks.
+    """Dispatch read-only checks or the card's one authorized timing run.
 
     Arguments
     ---------
@@ -507,10 +841,25 @@ def main(argv: list[str] | None = None) -> int:
         Zero on success, or one when a check fails.
     """
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("command", choices=("depth", "data"))
+    commands = parser.add_subparsers(dest="command", required=True)
+    commands.add_parser("depth")
+    commands.add_parser("data")
+    timing = commands.add_parser("time")
+    timing.add_argument("--task", type=int, choices=(2,), required=True)
+    timing.add_argument("--simulation", choices=("cardinal",), required=True)
+    timing.add_argument("--depth", choices=("10yr",), required=True)
+    timing.add_argument("--run", required=True)
+    verify = commands.add_parser("verify")
+    verify.add_argument("--run", required=True)
     args = parser.parse_args(argv)
     try:
-        return _depth() if args.command == "depth" else _data()
+        if args.command == "depth":
+            return _depth()
+        if args.command == "data":
+            return _data()
+        if args.command == "time":
+            return _time(args.task, args.simulation, args.depth, args.run)
+        return _verify(args.run)
     except (OSError, KeyError, TypeError, ValueError, RuntimeError) as error:
         print(f"runtime_check: {error}", file=sys.stderr)
         return 1
