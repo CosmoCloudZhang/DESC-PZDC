@@ -206,10 +206,19 @@ Stop, commit what you have, fill in the report and hand back when:
 
 ## 10. Report (filled in by the worker)
 
-- **Status:** done / partial / blocked.
-- **Base commit and commits:**
-- **What changed:**
-- **Commands run** (exact, in order):
-- **Results:** the record paths, and pass or fail for each acceptance check. No metric values or figures: they stay in the records on CFS.
-- **Deviations from the card, and why:**
-- **Open questions for review:**
+- **Status:** partial; step 1 passed, continuing in card order.
+- **Base commit and commits:** base `29220734c3807e07620b1475a325c5963a891f43`; existing branch `card/c05_r1_track` reused. Read `git log bcbf8ba..development`; c01 and c02 merges are present.
+- **What changed:** report only; prerequisite checks passed before implementation.
+- **Commands run** (exact, in order): all remote commands used `ssh -x -o BatchMode=yes perlmutter 'bash -s'` with stdin scripts beginning `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c05_r1_track && . ./ENV.sh &&`.
+  1. Local `cat /Users/CosmoCloudZhang/Project/DESC-PZDC/AGENTS.md`.
+  2. Read remote development `AGENTS.md`, `CURRENT.md`, this card, the c01/c02 reports, and all of `pipeline/submission/runtime.py`; bounded `cat`/`sed` reads were used to avoid truncation. Read `tests/test_submission_runtime.py` lines 1-110 for the prescribed fixture pattern.
+  3. `git status --short --ignored && git branch --show-current && git rev-parse HEAD && git merge-base development HEAD && git log bcbf8ba..development && git log --oneline -20`.
+  4. Local `ssh-keygen -L -f /Users/CosmoCloudZhang/.ssh/nersc-cert.pub`; more than three hours remained before long work.
+  5. `git log --oneline -20 && "$PYTHON" -s -P -m pipeline.data.folds --verify 20261031-01 && "$PYTHON" -s -P -m pipeline.data.truth --verify 20261031-01 && ls "$PZDC_OUTPUT/data/folds/20261031-01" "$PZDC_OUTPUT/data/evaluation/20261031-01/validation_truth" "$PZDC_OUTPUT/data/evaluation/20261031-01/validation_input" && test ! -e "$PZDC_OUTPUT/data/som/20261031-01" && test ! -e "$PZDC_OUTPUT/records/som/20261031-01" && test ! -e "$PZDC_OUTPUT/data/comparison/20261031-01" && test ! -e "$PZDC_OUTPUT/records/comparison/20261031-01" && echo READY`.
+  6. `"$PYTHON" -s -P -` with an in-memory check of `runtime.grouped_split(np.arange(2000), runtime.FZB_CONFIG["trainfrac"], seed)` at seeds 20261031 and 20261032; partitions differed. Source review confirmed `train` passes its actual seed to this split.
+  7. Appended the required step-1 success line to `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/progress.log`.
+- **Results:** step 1 PASS: both prerequisite reports say done with passing final acceptance; both verifiers printed PASS; expected folder entries were present; c05 data and record run folders were absent; READY and seed-controlled inner split PASS printed. Section-6 implementation acceptance checks are not run yet.
+  - Existing prerequisite records: `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/folds/20261031-01/record.json` and `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/evaluation/20261031-01/record.json`.
+  - No c05 record, metric, verdict or Slurm job exists from this worker yet.
+- **Deviations from the card, and why:** none. No worktree creation was needed. No edits to another card, forbidden data access, push, upload or deletion.
+- **Open questions for review:** none at this point.
