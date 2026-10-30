@@ -13,6 +13,13 @@ from pipeline.data import folds
 from pipeline.data.catalog import photometry_columns
 from pipeline.data.scenarios import Scenario, derive_seed
 
+PRODUCT_CHANGES = {
+    "fold_hash": ("taskset_1_cardinal_1yr.hdf5", "changed"),
+    "summary_hash": ("summary.json", "changed"),
+    "bad_checks": ("checks.json", "{"),
+    "false_checks": ("checks.json", '{"passed": false, "exact_equivalence": false}'),
+}
+
 
 def _catalog(n: int) -> dict[str, np.ndarray]:
     """Build synthetic labelled photometry with paired objects and positions."""
@@ -165,6 +172,14 @@ def _verification_tree(
     return folder, record_path, record
 
 
+def _rehash_record(folder: Path, record_path: Path, record: dict[str, Any]) -> None:
+    """Record the files' current hashes, so the record-hash check cannot fail."""
+    record["outputs"] = {
+        str(path.absolute()): records.sha256_file(path) for path in folder.iterdir()
+    }
+    record_path.write_text(json.dumps(record))
+
+
 def test_verify_passes_and_missing_run_is_a_failure(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
 ) -> None:
@@ -185,16 +200,9 @@ def test_verify_reports_tampering(
     folder, record_path, record = _verification_tree(tmp_path, monkeypatch)
     if mutation == "extra_file":
         (folder / "unexpected.txt").write_text("unexpected")
-    elif mutation == "fold_hash":
-        (folder / "taskset_1_cardinal_1yr.hdf5").write_bytes(b"changed")
-    elif mutation == "summary_hash":
-        (folder / "summary.json").write_text("changed")
-    elif mutation == "bad_checks":
-        (folder / "checks.json").write_text("{")
-    elif mutation == "false_checks":
-        (folder / "checks.json").write_text(
-            json.dumps({"passed": False, "exact_equivalence": False}),
-        )
+    elif mutation in PRODUCT_CHANGES:
+        name, text = PRODUCT_CHANGES[mutation]
+        (folder / name).write_text(text)
     elif mutation == "dirty_record":
         record["git"] += "-dirty"
         record_path.write_text(json.dumps(record))
@@ -207,3 +215,22 @@ def test_verify_reports_tampering(
         record["outputs"] = {name: "invalid" for name in record["outputs"]}
         record_path.write_text(json.dumps(record))
     assert folds.verify("20261031-01")
+
+
+@pytest.mark.parametrize(("mutation", "message"), [
+    ("fold_hash", "hash mismatch: taskset_1_cardinal_1yr.hdf5"),
+    ("summary_hash", "hash mismatch: summary.json"),
+    ("bad_checks", "cannot verify checks.json: "),
+    ("false_checks", "checks.json does not report complete exact reproduction"),
+])
+def test_verify_isolates_each_product_check(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mutation: str, message: str,
+) -> None:
+    """A changed product fails only its own check once the record is re-hashed."""
+    folder, record_path, record = _verification_tree(tmp_path, monkeypatch)
+    name, text = PRODUCT_CHANGES[mutation]
+    (folder / name).write_text(text)
+    _rehash_record(folder, record_path, record)
+    failures = folds.verify("20261031-01")
+    assert len(failures) == 1
+    assert failures[0].startswith(message)

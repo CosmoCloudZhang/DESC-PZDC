@@ -12,6 +12,7 @@ from pathlib import Path
 import pytest
 
 from pipeline import paths, records
+from pipeline.data import folds
 
 
 @pytest.fixture
@@ -151,6 +152,7 @@ def test_dirty_cli_writes_nothing(
     arguments: list[str],
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
 ) -> None:
     """Both writers refuse dirty source before reading public data or writing."""
     module = importlib.import_module(module_name)
@@ -163,7 +165,13 @@ def test_dirty_cli_writes_nothing(
     def forbidden_public() -> Path:
         raise AssertionError("dirty CLI must not inspect the public snapshot")
     
+    def verified_folds(run: str) -> list[str]:
+        return []
+    
+    # Pass the fold gate, so only the dirty-tree gate can refuse the truth run
     monkeypatch.setattr(records, "git_describe", dirty)
     monkeypatch.setattr(paths, "public", forbidden_public)
+    monkeypatch.setattr(folds, "verify", verified_folds)
     assert module.main(arguments) == 1
+    assert "dirty source checkout" in capsys.readouterr().err
     assert not output.exists()
