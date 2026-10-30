@@ -21,7 +21,7 @@ REQUIREMENTS = [
     "h5py>=3.8",
     "qp-prob>=1.0.0",
     "flexcode>=0.2.3",
-    "xgboost>=3.4.2",
+    "xgboost>=3.3.0",
     "scikit-learn>=1.3",
 ]
 

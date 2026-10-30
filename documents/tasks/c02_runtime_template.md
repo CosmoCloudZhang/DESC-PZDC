@@ -26,7 +26,7 @@ This branch is public: no metric values, figures or private notes in this card o
   - Training rows that duplicate a test object (same position and photometry) are excluded everywhere, subtask 3 included. The match only excludes; it never copies labels.
   - Tarball: flat, 33 regular files (16 estimates, 16 models, `VERSION` holding `20261031-01`), named `som_augmentation_v20261031-01.tgz`, served at `https://portal.nersc.gov/cfs/lsst/yhzhang/DESC-PZDC/<file>`. No `LICENSE` or `ATTRIBUTION` for now.
   - `SUBMISSION_URL` defaults to the portal URL and can be overridden by `SOM_AUGMENTATION_SUBMISSION_URL` (for `file://` rehearsals). The fixture checks `VERSION` instead of folder existence. The workflow file is the evaluator's `submit_template.yaml` with the name substituted and nothing else (no CI switch).
-  - Requirements, lower bounds only, exactly: `numpy>=2.0`, `h5py>=3.8`, `qp-prob>=1.0.0`, `flexcode>=0.2.3`, `xgboost>=3.4.2`, `scikit-learn>=1.3`. Never `numpy>=2.5`: the organisers' shared environment pins numpy 2.4.x.
+  - Requirements, lower bounds only, exactly: `numpy>=2.0`, `h5py>=3.8`, `qp-prob>=1.0.0`, `flexcode>=0.2.3`, `xgboost>=3.3.0`, `scikit-learn>=1.3`. Never `numpy>=2.5`: the organisers' shared environment pins numpy 2.4.x.
   - Estimate gate (applied by c03 after the build and by c04 after every harness run), because one malformed premade file makes the organisers' evaluation loop abort for all 16 scenarios and CI checks only the `object_id` set: validator flags 1-7; 20,000 rows; `object_id` int64 and equal, element by element, to the test file's; `zmode` of shape (20000,), finite and on the grid; PDFs finite, non-negative and positive in every row; a finite CDF at `zmode`; each `outputs_2` file equal to its premade file (`object_id` exactly; PDFs and `zmode` within atol 1e-6).
   - Run id of this card: `records/runtime_check/20261031-01/`.
 - **The harness** (pinned evaluator `80a8d45`, `pz-data-challenge` 0.3.0 installed in RAILConda):
@@ -185,7 +185,7 @@ Commit after each step (`git status --short --ignored` first). Style: AGENTS.md 
    version = "20261031-01"
    recipe = "R0"
    survey = "rubin"
-   requirements = ["numpy>=2.0", "h5py>=3.8", "qp-prob>=1.0.0", "flexcode>=0.2.3", "xgboost>=3.4.2", "scikit-learn>=1.3"]
+   requirements = ["numpy>=2.0", "h5py>=3.8", "qp-prob>=1.0.0", "flexcode>=0.2.3", "xgboost>=3.3.0", "scikit-learn>=1.3"]
    ```
    `template.entry` checks: version matches `VERSION_PATTERN` with a valid date; recipe in (`R0`, `R1`); survey `rubin`; each requirement matches `^[a-z0-9][a-z0-9._-]*>=[0-9][0-9.]*$`, and none is `qp`, `somoclu`, `galsbi` or starts with `pz-rail`.
 
