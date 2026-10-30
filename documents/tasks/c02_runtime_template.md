@@ -250,9 +250,9 @@ Stop, commit what you have, fill in the report and hand back when:
 
 ## 10. Report (filled in by the worker)
 
-- **Status:** in progress.
-- **Base commit and commits:** base 922318511effad577ba32844de5487d61c3b64b9 (development including c01); reviewed git log 4859f32..development. Step 1: 2b752f1; 2: 1964ad0; 3: af04fd6; 4: 972b417; 5: dc54136; 6: e08410a; 7: 743f3fa. Step 8/report pending.
-- **What changed:** self-contained R0 runtime and restricted portable model serialization; fixed data/depth checks; byte-preserving entry generator; estimate/pair/stats/submission gates; deterministic flat tarballs; approved registry entry; synthetic acceptance tests. Timing recorder and Slurm job in progress.
+- **Status:** done.
+- **Base commit and commits:** base 922318511effad577ba32844de5487d61c3b64b9 (development including c01); reviewed git log 4859f32..development. Step 1: 2b752f1; 2: 1964ad0; 3: af04fd6; 4: 972b417; 5: dc54136; 6: e08410a; 7: 743f3fa. Step 8: 0a078ec (the clean execution commit). The final report commit is HEAD.
+- **What changed:** self-contained R0 runtime and restricted portable model serialization; fixed data/depth checks; byte-preserving entry generator; estimate/pair/stats/submission gates; deterministic flat tarballs; approved registry entry; synthetic acceptance tests. Immutable provenance recorder, read-only verification, and the prescribed four-CPU Slurm timing run are complete.
 - **Commands run** (exact, in order; every later remote script begins `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c02_runtime_template && . ./ENV.sh &&`; all remote scripts use `ssh -x -o BatchMode=yes perlmutter 'bash -s'`):
   1. Local `cat /Users/CosmoCloudZhang/Project/DESC-PZDC/AGENTS.md`.
   2. Attempted the prescribed worktree prefix and remote `cat /pscratch/sd/y/yhzhang/DESC-PZDC/development/AGENTS.md`; sandbox networking failed, then the authorized SSH retry found the worktree absent.
@@ -283,6 +283,46 @@ Stop, commit what you have, fill in the report and hand back when:
   27. ruff check pipeline/submission/runtime_check.py; bash -n scripts/runtime_check/runtime_check.sh; "$PYTHON" -s -P -m pipeline.submission.runtime_check --help: all passed.
   28. git diff -- pipeline/submission/runtime_check.py && cat scripts/runtime_check/runtime_check.sh: reviewed; independent read-only review also found no material issue.
   29. ruff check pipeline tests && bash -n scripts/runtime_check/runtime_check.sh && "$PYTHON" -s -P -m pytest: Ruff and shell syntax passed; 137 passed in 63.16 s, none skipped.
-- **Results:** evaluator pins and clean submission: PASS; packages/environment: PASS; Ruff: PASS; full pytest: PASS (137, none skipped); depth: PASS; data: PASS (16 scenarios and 18 feature rows); launcher syntax: PASS. Timing, record verification and pair CLI pending. No output run folder created yet. Only allowed cache folders ignored.
-- **Deviations from the card, and why:** bootstrap reads and worktree creation necessarily preceded the worktree/ENV prefix because the worktree did not exist; all later remote commands use the prefix. The moved base includes c01; runtime imports neither its data nor its record modules. Independent files were drafted in parallel; steps committed in card order. The initial full pytest used -x to stop immediately on a failed exact-equivalence check; the final full suite used the exact prescribed pytest command.
-- **Open questions for review:** none yet.
+  30. ruff check pipeline tests && git status --short --ignored && git branch --show-current && git add pipeline/submission/runtime_check.py scripts/runtime_check/runtime_check.sh documents/tasks/c02_runtime_template.md && git commit -m "Record four-CPU runtime timings and verify immutable run provenance" && git status --short --ignored && git diff --quiet && git diff --cached --quiet && sbatch scripts/runtime_check/runtime_check.sh: committed cleanly, submitted exactly once as job 60569422.
+  31. Polled the following read-only commands repeatedly, with no worktree edit while the job was pending/running:
+      squeue -j 60569422 -o '%.18i %.9T %.10M %.6C %R'
+      squeue --start -j 60569422
+      scontrol show job 60569422
+      sacct -j 60569422 --format=JobID,State,ExitCode,Elapsed,MaxRSS,TotalCPU,AllocCPUS
+      sstat -j 60569422.batch --format=JobID,MaxRSS,AveCPU
+      tail -n 8 "$PZDC_LOGS/pzdc_runtime_check_60569422.out"
+      The first pending-job poll used tail -n 12 before the Slurm log existed; that read returned file-not-found. Once allocated, the job had 4 CPUs throughout. Pending accounting's unallocated CPU count of 0 was not an allocation. No job or scientific check failed.
+  32. git diff --stat 922318511effad577ba32844de5487d61c3b64b9..HEAD && git status --short --ignored && git -C "$PZDC_SUBMISSION" status --short: only the 13 allowed files changed; only permitted ignored caches; submission clean.
+  33. sacct -j 60569422 --format=JobID,State,ExitCode,Elapsed,MaxRSS,TotalCPU,AllocCPUS: COMPLETED, 0:0, elapsed 00:06:47, batch MaxRSS 1751356K, TotalCPU 05:07.958, AllocCPUS 4.
+  34. "$PYTHON" -s -P -m pipeline.submission.runtime_check verify --run 20261031-01: exit 0; schema, clean execution git, all three output hashes, fixed metadata/rows/seed, both CPU counts, both repeated estimate gates, restricted model load and pair check passed.
+  35. "$PYTHON" -s -P -m pipeline.submission.checks pair --premade "$PZDC_OUTPUT/data/runtime_check/20261031-01/outputs_3/pz_challenge_taskset_2_cardinal_pz_estimate_10yr.hdf5" --output "$PZDC_OUTPUT/data/runtime_check/20261031-01/outputs_2/pz_challenge_taskset_2_cardinal_pz_estimate_10yr.hdf5": exit 0, ok true, bitwise true, no problems.
+  36. "$PYTHON" -s -P -m pipeline.submission.runtime_check depth && "$PYTHON" -s -P -m pipeline.submission.runtime_check data && git status --short --ignored && git -C "$PZDC_SUBMISSION" status --short: final CLI regression checks pass; clean worktrees apart from allowed ignored caches.
+  37. Updated section 10 only, then git status --short --ignored && git add documents/tasks/c02_runtime_template.md && git commit -m "Report successful runtime card checks and four-CPU timing"; final git status --short --ignored and git -C "$PZDC_SUBMISSION" status --short.
+- **Results:**
+
+  | Section-6 acceptance | Result |
+  |---|---|
+  | Ruff pipeline/tests | PASS |
+  | Full pytest, no skipped tests | PASS: 137, final run 63.16 s; exact RAIL equivalence included |
+  | Card worktree status, also before sbatch | PASS: only .ruff_cache and __pycache__ ignored |
+  | Depth medians and committed references | PASS: all 16 files, both fixed rounded references |
+  | Fixed data conventions | PASS: all 16 scenarios and 18 feature rows |
+  | One Slurm submission and accounting | PASS: job 60569422, COMPLETED, 0:0, 4 CPUs, 00:06:47, MaxRSS 1751356K |
+  | Read-only verify | PASS: clean execution commit, fixed seed/metadata/rows, affinity 4 and joblib 4, all hashes/checks |
+  | Separate pair CLI | PASS: bitwise true |
+  | Submission status | PASS: empty |
+
+  Record: /global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/runtime_check/20261031-01/record.json
+
+  Products: /global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/data/runtime_check/20261031-01 (one model and outputs_3/outputs_2 estimates).
+
+  Slurm log: /pscratch/sd/y/yhzhang/DESC-PZDC/logs/pzdc_runtime_check_60569422.out
+
+  Clean recorded execution commit: 0a078ecfb3966d368e3b6f3baab09d081e273393. Runtime SHA256: e7145a2f272679950b489d321a6b714cb2ba2e32efbc5ec65165721efcd1d1c1.
+
+  Timings: subtask 3 225.662143 s; saving 0.176146 s; subtask 2 10.361919 s; import total 133.759243 s. The recorded 16-configuration projection is 3776.384993 s, excluding import/startup overhead. Subtask 3 is below 1000 s. One 6m47s job used, within the card budget; no resubmission.
+
+  Rows: n_input 100000, n_labelled 100000, n_duplicate 108, n_train 99892, n_groups 99892, n_fit 74919, n_tune 24973. Model: 35 boosters, 48878546 bytes; each estimate 48493032 bytes. No metric or loss value was reported, and no model or estimate was scored or copied to staging.
+
+- **Deviations from the card, and why:** bootstrap reads and worktree creation necessarily preceded the worktree/ENV prefix because the worktree did not exist; all later remote commands use the prefix. The moved base includes c01; runtime imports neither its data nor its record modules. Independent files were drafted in parallel; steps committed in card order. The initial full pytest used -x to stop immediately on a failed exact-equivalence check; the final full suite used the exact prescribed pytest command. No changes to fixed expected values, estimator configuration or resource request; no push.
+- **Open questions for review:** none.
