@@ -250,10 +250,20 @@ Stop, commit what you have, fill in the report and hand back when:
 
 ## 10. Report (filled in by the worker)
 
-- **Status:** done / partial / blocked.
-- **Base commit and commits:**
-- **What changed:**
-- **Commands run** (exact, in order):
-- **Results:** the record paths, and pass or fail for each acceptance check. No metric values or figures: they stay in the records on CFS.
-- **Deviations from the card, and why:**
-- **Open questions for review:**
+- **Status:** in progress.
+- **Base commit and commits:** base `922318511effad577ba32844de5487d61c3b64b9` (`development`, including merged c01); read `git log 4859f32..development` before implementation. Commits are listed below as steps complete.
+- **What changed:** created the prescribed card worktree and completed step 1.
+- **Commands run** (exact, in order; every later remote script begins `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c02_runtime_template && . ./ENV.sh &&`; all remote scripts use `ssh -x -o BatchMode=yes perlmutter 'bash -s'`):
+  1. Local `cat /Users/CosmoCloudZhang/Project/DESC-PZDC/AGENTS.md`.
+  2. Attempted the prescribed worktree prefix and remote `cat /pscratch/sd/y/yhzhang/DESC-PZDC/development/AGENTS.md`; sandbox networking failed, then the authorized SSH retry found the worktree absent.
+  3. Bootstrap reads: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/development && cat AGENTS.md`, then `cd /pscratch/sd/y/yhzhang/DESC-PZDC/development && cat documents/tasks/c02_runtime_template.md`.
+  4. `git -C /pscratch/sd/y/yhzhang/DESC-PZDC/development worktree add /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c02_runtime_template -b card/c02_runtime_template development`.
+  5. With the worktree prefix: `git rev-parse HEAD && git log --oneline 4859f32..development && cat CURRENT.md && cat AGENTS.md && sed -n '1,165p' documents/tasks/c02_runtime_template.md`.
+  6. `sha256sum "$PZDC_EVALUATION"/templates/test_template.py "$PZDC_EVALUATION"/templates/submit_template.yaml && git -C "$PZDC_EVALUATION" rev-parse --short HEAD && git -C "$PZDC_SUBMISSION" status --short && sed -n '1,112p' documents/tasks/c02_runtime_template.md`.
+  7. `sed -n '113,240p' documents/tasks/c02_runtime_template.md`.
+  8. `sed -n '241,300p' documents/tasks/c02_runtime_template.md && git log 4859f32..development --format=fuller --stat && cat pyproject.toml && cat pipeline/paths.py && cat scripts/template.sh && cat ENV.sh && cat config/entries.toml`.
+  9. `"$PYTHON" -s -P -` (stdin package-import check for numpy, h5py, qp, flexcode, xgboost, sklearn, yaml, pz_data_challenge and rail.estimation.algos.flexzboost; existence check of the two section-7 output folders): all imports passed; both folders absent.
+  10. Local `ssh -G perlmutter | rg '^certificatefile '` and `ssh-keygen -L -f /Users/CosmoCloudZhang/.ssh/nersc-cert.pub`: certificate expires 31 October 2026, 20:25:20 Europe/Amsterdam.
+- **Results:** step-1 template hashes match; evaluator is `80a8d45`; submission clean; environment silent; no missing packages or pre-existing output folder. Remaining acceptance checks pending.
+- **Deviations from the card, and why:** the initial reads and worktree-creation command necessarily precede the worktree/ENV prefix because the worktree did not exist. All later remote commands use the prefix. The moved base includes c01, but runtime will not import its data or record modules.
+- **Open questions for review:** none yet.
