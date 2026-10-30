@@ -50,6 +50,9 @@ DUPLICATE_COLUMNS = (
 )
 MODEL_FORMAT = "descpzdc-model"
 MODEL_FORMAT_VERSION = 1
+R1_CAP = 5
+R1_MANYBAND_WEIGHT = 0.5
+SOM_CHUNK = 4096
 
 
 def derive_seed(*keys: object) -> int:
@@ -557,6 +560,332 @@ def fzb_predict(model: dict, x: Array) -> Array:
     return values / norm[:, None]
 
 
+def som_assign(
+    codebook: Array, feature: Array, chunk: int = SOM_CHUNK
+) -> tuple[Array, Array]:
+    """Assign finite feature rows by element-wise squared Euclidean distance.
+
+    Arguments
+    ---------
+    codebook, feature
+        Cell vectors and feature rows with the same feature dimension.
+    chunk
+        Maximum number of rows in each distance calculation.
+
+    Returns
+    -------
+    tuple
+        Int64 first-minimum cell indices and float64 distances.
+
+    Raises
+    ------
+    ValueError
+        If dimensions, chunk size or finite-value requirements are violated.
+    """
+    import numpy as np
+    
+    codebook = np.asarray(codebook, dtype=np.float64)
+    feature = np.asarray(feature, dtype=np.float64)
+    if (
+        codebook.ndim != 2 or feature.ndim != 2 or not len(codebook)
+        or not codebook.shape[1] or feature.shape[1] != codebook.shape[1]
+        or not np.isfinite(codebook).all() or not np.isfinite(feature).all()
+        or isinstance(chunk, bool) or not isinstance(chunk, (int, np.integer))
+        or chunk <= 0
+    ):
+        raise ValueError("invalid SOM assignment dimensions or values")
+    cell = np.empty(len(feature), dtype=np.int64)
+    distance = np.empty(len(feature), dtype=np.float64)
+    for start in range(0, len(feature), chunk):
+        x = feature[start:start + chunk]
+        d2 = (x[:, 0, None] - codebook[None, :, 0]) ** 2
+        for k in range(1, codebook.shape[1]):
+            d2 += (x[:, k, None] - codebook[None, :, k]) ** 2
+        assigned = np.argmin(d2, axis=1)
+        cell[start:start + len(x)] = assigned
+        distance[start:start + len(x)] = np.sqrt(d2[np.arange(len(x)), assigned])
+    return cell, distance
+
+
+def target_fraction(cell: Array, n_cells: int) -> Array:
+    """Compute target occupancy fractions.
+
+    Arguments
+    ---------
+    cell
+        One non-negative cell index per target row.
+    n_cells
+        Number of cells in the map.
+
+    Returns
+    -------
+    ndarray
+        One target fraction per cell.
+    """
+    import numpy as np
+    
+    return np.bincount(cell, minlength=n_cells) / len(cell)
+
+
+def cap_weights(
+    weight: Array, size: int, cap: int = R1_CAP
+) -> tuple[Array, float, int]:
+    """Project non-negative weights onto the fixed multiplicity cap.
+
+    Arguments
+    ---------
+    weight
+        Relative weights with positive total mass.
+    size, cap
+        Resample size and maximum copies of each candidate.
+
+    Returns
+    -------
+    tuple
+        Normalised projected weights, moved mass and capped candidate count.
+
+    Raises
+    ------
+    ValueError
+        If weights are invalid, the cap is infeasible or iteration fails.
+    """
+    import numpy as np
+    
+    weight = np.asarray(weight, dtype=np.float64)
+    if (
+        weight.ndim != 1 or not np.isfinite(weight).all() or np.any(weight < 0)
+        or not weight.sum() > 0 or size <= 0 or cap <= 0
+    ):
+        raise ValueError("invalid cap_weights input")
+    w0 = weight / weight.sum()
+    w = w0.copy()
+    capped = np.zeros(w.size, bool)
+    limit = cap / size
+    for _ in range(100):
+        over = w > limit * (1 + 1e-12)
+        if not over.any():
+            break
+        capped |= over
+        w[capped] = limit
+        free = ~capped & (w > 0)
+        if not free.any() or free.sum() * cap < size - capped.sum() * cap:
+            raise ValueError("cap_weights is infeasible")
+        w[free] *= (1 - capped.sum() * limit) / w[free].sum()
+    else:
+        raise ValueError("cap_weights did not converge")
+    moved_mass = float(np.clip(w0 - w, 0, None).sum())
+    return w, moved_mass, int(capped.sum())
+
+
+def systematic(
+    weight: Array, size: int, seed: int, cell: object = None
+) -> Array:
+    """Systematically resample in random order within each optional cell.
+
+    Arguments
+    ---------
+    weight
+        Non-negative relative weights.
+    size, seed
+        Requested row count and deterministic generator seed.
+    cell
+        Optional ordering cell for each candidate.
+
+    Returns
+    -------
+    ndarray
+        Candidate multiplicities summing to size.
+    """
+    import numpy as np
+    
+    generator = np.random.default_rng(seed)
+    key = generator.random(len(weight))
+    order = np.lexsort((key, cell)) if cell is not None else np.argsort(key)
+    cumulative = np.cumsum(weight[order]) / np.sum(weight)
+    cumulative[-1] = 1.0
+    position = (generator.random() + np.arange(size)) / size
+    chosen = order[np.searchsorted(cumulative, position, side="right")]
+    return np.bincount(chosen, minlength=len(weight))
+
+
+def kish(weight: Array) -> float:
+    """Return the Kish effective sample size.
+
+    Arguments
+    ---------
+    weight
+        Positive weights or multiplicities.
+
+    Returns
+    -------
+    float
+        Squared total weight divided by the squared-weight sum.
+    """
+    import numpy as np
+    
+    weight = np.asarray(weight, dtype=np.float64)
+    return float(np.sum(weight) ** 2 / np.sum(weight ** 2))
+
+
+def r1_multiplicity(
+    q: Array, ref_cell: Array, ref_source: Array, size: int, seed: int,
+    lam: float = R1_MANYBAND_WEIGHT, cap: int = R1_CAP,
+) -> tuple[Array, dict]:
+    """Resample one inner part with quality shares and capped occupancy weights.
+
+    Arguments
+    ---------
+    q
+        Target fractions for every SOM cell.
+    ref_cell, ref_source
+        Candidate cells and supplied label-source codes.
+    size, seed
+        Part size and fixed resampling seed.
+    lam, cap
+        Many-band quality share and maximum candidate multiplicity.
+
+    Returns
+    -------
+    tuple
+        Multiplicities and JSON-compatible diagnostics.
+
+    Raises
+    ------
+    RuntimeError
+        If systematic resampling violates its size or cap.
+    ValueError
+        If the cap is infeasible or the weights are invalid.
+    """
+    import numpy as np
+    
+    q = np.asarray(q, dtype=np.float64)
+    ref_cell = np.asarray(ref_cell, dtype=np.int64)
+    ref_source = np.asarray(ref_source)
+    quality = np.where(ref_source == 0, 1.0, np.where(ref_source == 1, lam, 0.0))
+    neff = np.bincount(ref_cell, quality, minlength=len(q))
+    supported = neff > 0
+    budget = np.where(supported, q, 0)
+    w0 = np.divide(budget, neff, out=np.zeros(len(q)), where=supported)[ref_cell]
+    w0 *= quality
+    if not w0.sum() > 0:
+        raise ValueError("R1 has no supported target mass")
+    w0 /= w0.sum()
+    w, moved, n_capped = cap_weights(w0, size, cap)
+    mult = systematic(w, size, seed, ref_cell)
+    if mult.sum() != size or mult.max() > cap:
+        raise RuntimeError("R1 multiplicity violates its size or cap")
+    realised = np.bincount(ref_cell, mult, minlength=len(q)) / size
+    ess = kish(mult[mult > 0])
+    unique = int(np.count_nonzero(mult))
+    diag = {
+        "n_candidates": int(len(ref_cell)), "size": int(size), "cap": int(cap),
+        "lambda": float(lam), "seed": int(seed),
+        "unsupported_mass": float(q[~supported].sum()),
+        "unsupported_cells": int(np.count_nonzero((q > 0) & ~supported)),
+        "moved_mass": moved, "n_capped": n_capped,
+        "ess_weights": kish(w[w > 0]), "ess": ess, "ess_fraction": ess / size,
+        "unique": unique, "unique_fraction": unique / size,
+        "max_multiplicity": int(mult.max()),
+        "cell_tv_distance": float(0.5 * np.abs(realised - budget / budget.sum()).sum()),
+        "neff_ge_1": float(q[neff >= 1].sum()),
+        "neff_ge_5": float(q[neff >= 5].sum()),
+        "spec_share_after": float(mult[ref_source == 0].sum() / size),
+        "manyband_share_after": float(mult[ref_source == 1].sum() / size),
+    }
+    return mult, diag
+
+
+def _validate_som(som: object, depth: str) -> dict:
+    """Validate the portable SOM contract before R1 reads training columns.
+
+    Arguments
+    ---------
+    som, depth
+        Supplied map and depth inferred from test photometry.
+
+    Returns
+    -------
+    dict
+        Validated map with a float64 codebook.
+
+    Raises
+    ------
+    ValueError
+        If the map disagrees with the runtime feature contract.
+    """
+    import hashlib
+    
+    import numpy as np
+    
+    if not isinstance(som, dict):
+        raise ValueError("R1 requires a SOM dictionary")
+    rows = som.get("rows")
+    columns = som.get("columns")
+    if any(isinstance(value, bool) or not isinstance(value, (int, np.integer))
+           or value <= 0 for value in (rows, columns)):
+        raise ValueError("invalid SOM grid dimensions")
+    try:
+        codebook = np.asarray(som.get("codebook"), dtype=np.float64)
+    except (TypeError, ValueError) as error:
+        raise ValueError("invalid SOM codebook") from error
+    if (
+        codebook.shape != (rows * columns, 6) or not np.isfinite(codebook).all()
+        or som.get("gridtype") != "rectangular" or som.get("maptype") != "toroid"
+        or som.get("features") != list(FEATURE_NAMES) or som.get("depth") != depth
+        or som.get("limits") != LIMITS_M1[depth]
+    ):
+        raise ValueError("SOM metadata or codebook does not match runtime features")
+    digest = hashlib.sha256(np.asarray(codebook, dtype="<f8").tobytes("C")).hexdigest()
+    if som.get("codebook_sha256") != digest:
+        raise ValueError("SOM codebook checksum differs")
+    return dict(som, codebook=codebook)
+
+
+def _r1_samples(
+    som: dict, matrix: Array, subset: dict[str, Array], test_catalog: dict[str, Array],
+    depth: str, fit: Array, tune: Array, actual_seed: int,
+) -> tuple[Array, Array, dict]:
+    """Build separately resampled fit and tuning indices from their shared split.
+
+    Arguments
+    ---------
+    som, matrix, subset, test_catalog, depth
+        Validated map, labelled feature rows and scenario catalogues.
+    fit, tune, actual_seed
+        Shared inner partitions and their fixed seed.
+
+    Returns
+    -------
+    tuple
+        Shuffled fit indices, shuffled tuning indices and part diagnostics.
+    """
+    import numpy as np
+    
+    source = np.where(
+        np.isfinite(np.asarray(subset["redshift"], dtype=np.float64)), 0, 1
+    )
+    codebook = som["codebook"]
+    cell = som_assign(codebook, matrix)[0]
+    n_cells = som["rows"] * som["columns"]
+    q = target_fraction(
+        som_assign(codebook, features(test_catalog, depth)[0])[0], n_cells
+    )
+    takes = []
+    diagnostics = {"cap": R1_CAP, "lambda": R1_MANYBAND_WEIGHT}
+    for part, index in (("fit", fit), ("tune", tune)):
+        mult, diag = r1_multiplicity(
+            q, cell[index], source[index], len(index),
+            derive_seed("r1", actual_seed, part),
+        )
+        take = np.repeat(index, mult)
+        take = take[np.random.default_rng(
+            derive_seed("r1-shuffle", actual_seed, part)
+        ).permutation(take.size)]
+        takes.append(take)
+        diagnostics[part] = diag
+    return takes[0], takes[1], diagnostics
+
+
 def train(
     train_catalog: dict[str, Array],
     test_catalog: dict[str, Array],
@@ -566,8 +895,9 @@ def train(
     *,
     entry: str = "",
     version: str = "",
+    som: object = None,
 ) -> dict:
-    """Train one R0 model after label selection and test-duplicate exclusion.
+    """Train an R0 or R1 model after label selection and duplicate exclusion.
 
     Arguments
     ---------
@@ -576,11 +906,13 @@ def train(
     task
         Task-set number, from 1 through 4.
     recipe
-        R0, the original-training-set recipe.
+        R0 original rows or R1 capped SOM occupancy resampling.
     seed
         Integer inner-split seed, or None for the deterministic derived seed.
     entry, version
         Build metadata stored exactly as supplied.
+    som
+        Portable SOM required for R1 and forbidden for R0.
 
     Returns
     -------
@@ -594,15 +926,12 @@ def train(
     TypeError
         If the seed or build metadata has the wrong type.
     """
-    import copy
-    import importlib.metadata
     import numbers
-    import sys
     
     import numpy as np
     
-    if task not in LABEL_POLICY or recipe != "R0":
-        raise ValueError("only task sets 1-4 and recipe R0 are supported")
+    if task not in LABEL_POLICY or recipe not in ("R0", "R1"):
+        raise ValueError("only task sets 1-4 and recipes R0 or R1 are supported")
     if seed is not None and (isinstance(seed, bool) or not isinstance(
         seed, numbers.Integral
     )):
@@ -610,8 +939,13 @@ def train(
     if not isinstance(entry, str) or not isinstance(version, str):
         raise TypeError("entry and version must be strings")
     
+    if (recipe == "R0" and som is not None) or (recipe == "R1" and som is None):
+        raise ValueError("R1 requires a SOM; R0 forbids a SOM")
+    
     # Select labelled rows without test duplicates, retaining file order.
     depth = infer_depth(test_catalog)
+    if recipe == "R1":
+        som = _validate_som(som, depth)
     simulation = infer_simulation(train_catalog)
     policy = LABEL_POLICY[task]
     zmax = REDSHIFT_MAX.get(simulation, 3.0)
@@ -627,10 +961,56 @@ def train(
         if seed is None else int(seed)
     )
     fit, tune = grouped_split(group, FZB_CONFIG["trainfrac"], actual_seed)
-    fzb = fzb_train(
-        matrix[fit], selected_redshift[fit], matrix[tune], selected_redshift[tune],
-        matrix, selected_redshift, FZB_CONFIG,
+    if recipe == "R1":
+        take_fit, take_tune, r1 = _r1_samples(
+            som, matrix, subset, test_catalog, depth, fit, tune, actual_seed
+        )
+        take_all = np.concatenate([take_fit, take_tune])
+        fzb = fzb_train(
+            matrix[take_fit], selected_redshift[take_fit],
+            matrix[take_tune], selected_redshift[take_tune],
+            matrix[take_all], selected_redshift[take_all], FZB_CONFIG,
+        )
+    else:
+        fzb = fzb_train(
+            matrix[fit], selected_redshift[fit], matrix[tune], selected_redshift[tune],
+            matrix, selected_redshift, FZB_CONFIG,
+        )
+    
+    model = _model_metadata(
+        entry, version, task, simulation, depth, recipe, policy, zmax, actual_seed,
+        names, keep, duplicate, rows, fit, tune, group, fzb,
     )
+    if recipe == "R1":
+        model["som"] = som
+        model["r1"] = r1
+    return model
+
+
+def _model_metadata(
+    entry: str, version: str, task: int, simulation: str, depth: str, recipe: str,
+    policy: str, zmax: float, actual_seed: int, names: list[str], keep: Array,
+    duplicate: Array, rows: Array, fit: Array, tune: Array, group: Array, fzb: dict,
+) -> dict:
+    """Build the unchanged R0 model dictionary shared by both recipes.
+
+    Arguments
+    ---------
+    entry, version, task, simulation, depth, recipe, policy, zmax, actual_seed
+        Original scenario and build metadata computed by train.
+    names, keep, duplicate, rows, fit, tune, group, fzb
+        Original feature names, selections, partitions and estimator payload.
+
+    Returns
+    -------
+    dict
+        The original R0 model keys and values.
+    """
+    import copy
+    import importlib.metadata
+    import sys
+    
+    import numpy as np
     
     packages = ("numpy", "h5py", "qp-prob", "flexcode", "xgboost", "scikit-learn")
     versions = {"python": sys.version}
