@@ -2,6 +2,7 @@
 
 import datetime
 import hashlib
+import importlib
 import json
 import socket
 import subprocess
@@ -10,7 +11,7 @@ from pathlib import Path
 
 import pytest
 
-from pipeline import records
+from pipeline import paths, records
 
 
 @pytest.fixture
@@ -34,7 +35,9 @@ def record_tree(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Path, 
     return code, output
 
 
-def test_record_schema_and_hashes(record_tree: tuple[Path, Path], tmp_path: Path) -> None:
+def test_record_schema_and_hashes(
+    record_tree: tuple[Path, Path], tmp_path: Path,
+) -> None:
     """The schema order, file hashes and five lock hashes are exact."""
     code, output = record_tree
     first = tmp_path / "first.txt"
@@ -65,7 +68,8 @@ def test_record_schema_and_hashes(record_tree: tuple[Path, Path], tmp_path: Path
     assert record["seeds"] == {"split": 42}
     assert record["git"] == "a" * 40
     assert record["started"] == records.STARTED.isoformat(timespec="seconds")
-    assert datetime.datetime.fromisoformat(record["finished"]).utcoffset() == datetime.timedelta(0)
+    finished = datetime.datetime.fromisoformat(record["finished"])
+    assert finished.utcoffset() == datetime.timedelta(0)
     assert record["host"] == socket.gethostname()
     assert record["python"] == sys.version
     assert record["inputs"] == {
@@ -74,13 +78,17 @@ def test_record_schema_and_hashes(record_tree: tuple[Path, Path], tmp_path: Path
     }
     assert list(record["inputs"]) == [str(alias.absolute()), str(second.absolute())]
     assert str(first.absolute()) not in record["inputs"]
-    assert record["outputs"] == {str(product.absolute()): hashlib.sha256(b"product").hexdigest()}
+    assert record["outputs"] == {
+        str(product.absolute()): hashlib.sha256(b"product").hexdigest(),
+    }
     names = ("a.lock", "b.lock", "c.lock", "e.lock", "z.lock")
     assert record["environment"] == {
         f"environments/railconda/{name}": hashlib.sha256(name.encode()).hexdigest()
         for name in names
     }
-    assert list(record["environment"]) == [f"environments/railconda/{name}" for name in names]
+    assert list(record["environment"]) == [
+        f"environments/railconda/{name}" for name in names
+    ]
     assert record["environment"] == records.environment_hashes(code)
     assert record["extra"] == {"passed": True}
 
@@ -129,3 +137,33 @@ def test_git_describe_failure(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -
     monkeypatch.setattr(records.subprocess, "run", fail)
     with pytest.raises(RuntimeError, match="cannot describe Git checkout"):
         records.git_describe(tmp_path)
+
+
+@pytest.mark.parametrize(("module_name", "arguments"), [
+    ("pipeline.data.folds", ["--run", "20261031-01"]),
+    (
+        "pipeline.data.truth",
+        ["--folds-run", "20261031-01", "--run", "20261031-01"],
+    ),
+])
+def test_dirty_cli_writes_nothing(
+    module_name: str,
+    arguments: list[str],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Both writers refuse dirty source before reading public data or writing."""
+    module = importlib.import_module(module_name)
+    output = tmp_path / "products"
+    monkeypatch.setenv("PZDC_OUTPUT", str(output))
+    
+    def dirty(code: Path) -> str:
+        return "synthetic-dirty"
+    
+    def forbidden_public() -> Path:
+        raise AssertionError("dirty CLI must not inspect the public snapshot")
+    
+    monkeypatch.setattr(records, "git_describe", dirty)
+    monkeypatch.setattr(paths, "public", forbidden_public)
+    assert module.main(arguments) == 1
+    assert not output.exists()
