@@ -4,12 +4,19 @@ import re
 from pathlib import Path
 
 from pipeline.data import load_config
+from pipeline.data.scenarios import derive_seed, scenarios
 
 
 def test_config_tables() -> None:
     """The data configuration preserves every expected table and key order."""
     config = load_config()
     assert list(config) == ["snapshot", "limits", "folds", "features"]
+    for digest in (
+        config["snapshot"]["checksums_sha256"],
+        config["limits"]["source_sha256"],
+        config["folds"]["summary_sha256"],
+    ):
+        assert re.fullmatch("[0-9a-f]{64}", digest)
     expected = config["folds"]["expected"]
     names = [
         f"T{task}_{simulation}_{depth}"
@@ -22,11 +29,15 @@ def test_config_tables() -> None:
     for fold in ("excluded", "train", "valid", "holdout"):
         keys.extend([f"n_{fold}", f"n_{fold}_spec", f"n_{fold}_manyband"])
     keys.append("n_strata")
-    keys.extend(f"{name}_sha256" for name in ("fold", "leak", "group", "stratum", "file"))
+    keys.extend(
+        f"{name}_sha256" for name in ("fold", "leak", "group", "stratum", "file")
+    )
     for values in expected.values():
         assert list(values) == keys
         assert values["n_excluded"] == values["n_leak"]
-        assert sum(values[f"n_{fold}"] for fold in ("excluded", "train", "valid", "holdout")) == 100000
+        assert sum(
+            values[f"n_{fold}"] for fold in ("excluded", "train", "valid", "holdout")
+        ) == 100000
         for key in keys[-5:]:
             assert re.fullmatch("[0-9a-f]{64}", values[key])
     for depth in ("1yr", "10yr"):
@@ -45,3 +56,12 @@ def test_config_explicit_path(tmp_path: Path) -> None:
     source = tmp_path / "data.toml"
     source.write_text("answer = 42\n")
     assert load_config(source) == {"answer": 42}
+
+
+def test_config_seeds() -> None:
+    """Every configured fold seed agrees with canonical scenario derivation."""
+    expected = load_config()["folds"]["expected"]
+    for scenario in scenarios():
+        assert expected[scenario.v1_name]["seed"] == derive_seed(
+            "split", scenario.task, scenario.simulation, scenario.depth
+        )
