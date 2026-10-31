@@ -838,6 +838,26 @@ def _validate_som(som: object, depth: str) -> dict:
     digest = hashlib.sha256(np.asarray(codebook, dtype="<f8").tobytes("C")).hexdigest()
     if som.get("codebook_sha256") != digest:
         raise ValueError("SOM codebook checksum differs")
+    if "group" in som:
+        group = np.asarray(som["group"])
+        n_groups = som.get("n_groups")
+        if (
+            not np.issubdtype(group.dtype, np.integer)
+            or group.shape != (rows * columns,)
+            or isinstance(n_groups, bool) or not isinstance(n_groups, int)
+            or not 0 < n_groups <= rows * columns
+            or np.any(group < 0) or np.any(group >= n_groups)
+        ):
+            raise ValueError("invalid SOM grouping")
+        group = group.astype(np.int64, copy=False)
+        if np.any(np.bincount(group, minlength=n_groups) == 0):
+            raise ValueError("SOM grouping contains an unused group")
+        group_digest = hashlib.sha256(group.astype("<i8").tobytes("C")).hexdigest()
+        if som.get("group_sha256") != group_digest:
+            raise ValueError("SOM group checksum differs")
+        return dict(som, codebook=codebook, group=group)
+    if "n_groups" in som or "group_sha256" in som:
+        raise ValueError("SOM grouping metadata requires group")
     return dict(som, codebook=codebook)
 
 
@@ -866,15 +886,24 @@ def _r1_samples(
     )
     codebook = som["codebook"]
     cell = som_assign(codebook, matrix)[0]
-    n_cells = som["rows"] * som["columns"]
-    q = target_fraction(
-        som_assign(codebook, features(test_catalog, depth)[0])[0], n_cells
-    )
+    test_cell = som_assign(codebook, features(test_catalog, depth)[0])[0]
+    if "group" in som:
+        unit = som["group"][cell]
+        test_unit = som["group"][test_cell]
+        n_units = som["n_groups"]
+    else:
+        unit = cell
+        test_unit = test_cell
+        n_units = som["rows"] * som["columns"]
+    q = target_fraction(test_unit, n_units)
     takes = []
     diagnostics = {"cap": R1_CAP, "lambda": R1_MANYBAND_WEIGHT}
+    if "group" in som:
+        diagnostics["units"] = "groups"
+        diagnostics["n_units"] = n_units
     for part, index in (("fit", fit), ("tune", tune)):
         mult, diag = r1_multiplicity(
-            q, cell[index], source[index], len(index),
+            q, unit[index], source[index], len(index),
             derive_seed("r1", actual_seed, part),
         )
         take = np.repeat(index, mult)
