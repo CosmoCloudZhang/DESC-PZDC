@@ -104,6 +104,48 @@ def _som(catalog: dict[str, np.ndarray]) -> dict:
     }
 
 
+def _r1_digest() -> dict[str, str]:
+    """Hash ungrouped R1 predictions, portable boosters and diagnostics."""
+    train = _catalog(2000, 101)
+    train["redshift"] = np.random.default_rng(102).uniform(0.05, 2.3, 2000)
+    test = _catalog(500, 103)
+    model = runtime.train(
+        train, test, task=1, recipe="R1", seed=20261031, som=_som(train)
+    )
+    pdfs, zmode, object_id = runtime.estimate(model, test)
+    result = {
+        name: hashlib.sha256(np.asarray(value, dtype=dtype).tobytes("C")).hexdigest()
+        for name, value, dtype in (
+            ("pdfs", pdfs, "<f8"),
+            ("zmode", zmode, "<f8"),
+            ("object_id", object_id, "<i8"),
+        )
+    }
+    result["boosters"] = hashlib.sha256(b"".join(model["fzb"]["boosters"])).hexdigest()
+    result["r1"] = hashlib.sha256(repr(model["r1"]).encode("ascii")).hexdigest()
+    return result
+
+
+R1_DIGEST = {
+    "pdfs":
+        "830dadff712a0504254f80d80e161d78a5b1ac610d94fce535e7c812479515d2",
+    "zmode":
+        "f80b4dfbdb623b03fa9aa6c50e80d076ca9ad7af795705449470899990e71952",
+    "object_id":
+        "0c3fc3e2e8b0514136a044efedc6d6aa32df05e1f58c8cca9cc665e1521f4c8c",
+    "boosters":
+        "a8c4222696d9e5c2c718cdc0b0dff13fd3cabe24b0c0e4da49e1b1a969a49e7b",
+    "r1":
+        "f0d67e05808c61b0587f0ad2d5e9b8588b98e546daf4777ecd683305c97eb6c6",
+}
+
+
+def test_r1_ungrouped_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preserve the pinned ungrouped R1 outputs before adding grouping."""
+    monkeypatch.setenv("LOKY_MAX_CPU_COUNT", "4")
+    assert _r1_digest() == R1_DIGEST
+
+
 def test_som_assign() -> None:
     """Assignment preserves first ties, chunk boundaries and finite checks."""
     rng = np.random.default_rng(111)
