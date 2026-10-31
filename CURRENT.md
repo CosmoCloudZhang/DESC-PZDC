@@ -13,7 +13,7 @@ Updated 31 October 2026.
 
 ## Next
 
-- c06_som100: 100 x 100 SOMs with 1,000 contiguous cell groups, and R0 against R1 again under the organisers' point metrics (run ids `20261101-01`).
+- c06_som100: 100 x 100 SOMs with 1,000 contiguous cell groups, and R0 against R1 again under the organisers' point metrics (run ids `20261031-02`).
 
 ## Open
 
