@@ -206,10 +206,87 @@ Stop, commit what you have, fill in the report and hand back when:
 
 ## 10. Report (filled in by the worker)
 
-- **Status:** done / partial / blocked.
-- **Base commit and commits:**
-- **What changed:**
-- **Commands run** (exact, in order):
-- **Results:** the record paths, and pass or fail for each acceptance check. No metric values or figures: they stay in the records on CFS.
-- **Deviations from the card, and why:**
-- **Open questions for review:**
+- **Status:** done, after Claude's continuation of 31 October (last item below). The worker's status was: partial; stopped in step 8 after the accounting-monitor error under the user's unattended stop rule. All implementation steps, SOM production and all sixteen fit tasks completed successfully. Verdict generation and optional R0 reproduction were not run.
+- **Base commit and commits:** base `29220734c3807e07620b1475a325c5963a891f43`; reused the existing `card/c05_r1_track` worktree. Read `git log bcbf8ba..development`; both prerequisite merges were present.
+  - `41af3ab` Record c05 prerequisite checks
+  - `3399c7c` Pin R0 outputs of runtime.py before the R1 additions
+  - `9764afa` Add capped SOM occupancy resampling for R1
+  - `4b5c570` Add deterministic somoclu maps and validation weights
+  - `e49780e` Add preregistered validation comparison and paired bootstrap
+  - `379fcbb` Add shared Slurm launchers for SOM and comparison runs
+  - `081fe8b` Record successful SOM rehearsal and production checks
+  - This stop-report commit is HEAD. The clean execution commits are `379fcbb` for SOM rehearsal/production and `081fe8b` for comparison preparation/fits.
+- **What changed:** pinned R0 outputs before touching runtime; added portable NumPy R1 assignment and capped quality resampling with unchanged R0 computations; added deterministic somoclu maps, persistence, runtime adapter and weighting helpers; added the complete comparison/paired-bootstrap/verdict/check/reproduction implementation and its synthetic tests; added the three prescribed shared-QOS Slurm launchers. Only the thirteen section-4 files including this report differ from the base. No measured metric, interval, verdict, SOM diagnostic or training timing is copied into Git.
+- **Commands run** (exact, in order): all remote commands used `ssh -x -o BatchMode=yes perlmutter 'bash -s'` with stdin scripts beginning `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c05_r1_track && . ./ENV.sh &&`.
+  1. Local `cat /Users/CosmoCloudZhang/Project/DESC-PZDC/AGENTS.md`.
+  2. Read remote development `AGENTS.md`, `CURRENT.md`, this card, the c01/c02 reports, and all of `pipeline/submission/runtime.py`; bounded `cat`/`sed` reads were used to avoid truncation. Read `tests/test_submission_runtime.py` lines 1-110 for the prescribed fixture pattern.
+  3. `git status --short --ignored && git branch --show-current && git rev-parse HEAD && git merge-base development HEAD && git log bcbf8ba..development && git log --oneline -20`.
+  4. Local `ssh-keygen -L -f /Users/CosmoCloudZhang/.ssh/nersc-cert.pub`; more than three hours remained before long work.
+  5. `git log --oneline -20 && "$PYTHON" -s -P -m pipeline.data.folds --verify 20261031-01 && "$PYTHON" -s -P -m pipeline.data.truth --verify 20261031-01 && ls "$PZDC_OUTPUT/data/folds/20261031-01" "$PZDC_OUTPUT/data/evaluation/20261031-01/validation_truth" "$PZDC_OUTPUT/data/evaluation/20261031-01/validation_input" && test ! -e "$PZDC_OUTPUT/data/som/20261031-01" && test ! -e "$PZDC_OUTPUT/records/som/20261031-01" && test ! -e "$PZDC_OUTPUT/data/comparison/20261031-01" && test ! -e "$PZDC_OUTPUT/records/comparison/20261031-01" && echo READY`.
+  6. `"$PYTHON" -s -P -` with an in-memory check of `runtime.grouped_split(np.arange(2000), runtime.FZB_CONFIG["trainfrac"], seed)` at seeds 20261031 and 20261032; partitions differed. Source review confirmed `train` passes its actual seed to this split.
+  7. Appended the required step-1 success line to `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/progress.log`.
+  8. Created `tests/test_runtime_r1.py` with synthetic catalogues and `_r0_digest`; ran `LOKY_MAX_CPU_COUNT=4 "$PYTHON" -s -P -c "import runpy, sys; print(runpy.run_path(sys.argv[1])[sys.argv[2]]())" tests/test_runtime_r1.py _r0_digest` twice. All seven hashes matched. Added the unchanged-output assertion, then `ruff check pipeline tests && "$PYTHON" -s -P -m pytest tests/test_runtime_r1.py -k r0_unchanged` passed. `git status --short --ignored && git add tests/test_runtime_r1.py && git commit -m "Pin R0 outputs of runtime.py before the R1 additions"` created `3399c7c`, touching that test file only.
+  9. Read only the v1 source ranges named in section 3 with `sed -n`: som.py 42-54, 116-135, 321-351; weights.py 28-67, 90-101, 136-150, 172-205, 273-304. Read `pyproject.toml`, `pipeline/paths.py`, `pipeline/records.py`, the reader API and `scripts/template.sh`.
+  10. Added R1 source and tests through prefixed Python-stdin edits; reviewed before acceptance, including an independent static review. No formatter was run. `ruff check pipeline tests && "$PYTHON" -s -P -m pytest` passed all 148 tests, including the R0 pin and every c01/c02 test. Appended required step-2 and step-3 success entries to the scratch progress log.
+  11. Re-read development `AGENTS.md` in full after a concurrent update added section 2b; no worktree update was made. The stricter user stop rules continue to apply.
+  12. Added only the section-4 selection modules and `tests/test_selection_som.py`; independent static review preceded acceptance. `ruff check pipeline tests && "$PYTHON" -s -P -m pytest tests/test_selection_som.py` passed all five tests, including somoclu agreement/repeat and actual R1 adapter training. Appended the step-4 success entry to the scratch progress log. Third-party somoclu emitted deprecation warnings; no check failed.
+  13. Added only `pipeline/evaluation/__init__.py`, `pipeline/evaluation/compare.py` and `tests/test_evaluation_compare.py`. Extracted all expected counts and seeds literally from this card. Root and an independent reviewer checked formulas, fold-zero selection, written-file gates, paired draws, interval aggregation and immutable provenance before acceptance. No real comparison product or verdict was opened or produced.
+  14. `ruff check pipeline tests && "$PYTHON" -s -P -m pytest tests/test_evaluation_compare.py && "$PYTHON" -s -P -c 'from pipeline.evaluation import compare; compare._seed_table(); print("registered comparison seed table PASS")'` passed all seven comparison tests and the fixed seed preflight. The synthetic end-to-end case ran in pytest tmp_path with both recipes, written-file checks, twenty bootstrap replicates and a successful file checker. Appended the required step-5 success entry.
+  15. Created `scripts/som/train.sh`, `scripts/comparison/fit.sh` and `scripts/comparison/verdict.sh` from `scripts/template.sh` with the exact account, constraint, QOS, CPU, memory, time, array and log settings in step 6. Reviewed all three scripts and retained the template environment, thread exports and commit echo.
+  16. `ruff check pipeline tests && bash -n scripts/som/train.sh scripts/comparison/fit.sh scripts/comparison/verdict.sh && "$PYTHON" -s -P -m pytest` passed all 160 tests. Appended the required step-6 success line. Local `TZ=UTC ssh-keygen -L -f /Users/CosmoCloudZhang/.ssh/nersc-cert.pub` confirmed more than three hours of validity before the long steps.
+  17. After committing step 6, ran the section-6 pin-history command and allowed-file `git diff --stat` command: the first runtime/test commit is the test-only R0 pin; the diff lists only the thirteen allowed files. `git status --short --ignored` showed only `.ruff_cache/`; both Git diffs and the untracked-source preflight were clean.
+  18. `test ! -e /pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/rehearsal-1 && OMP_NUM_THREADS=4 PZDC_OUTPUT=/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/rehearsal-1 "$PYTHON" -s -P -m pipeline.selection.som train --run 20261031-01 && PZDC_OUTPUT=/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/rehearsal-1 "$PYTHON" -s -P -m pipeline.selection.som check --run 20261031-01`: PASS on the first rehearsal. No rerun or deletion.
+  19. Clean-tree and absent-production-folder checks, followed by the prescribed initial budget preflight, passed. `sbatch scripts/som/train.sh` submitted only job `60580584`. Monitored only that job with `sacct -X -j 60580584 --format=JobID,State,Elapsed,ExitCode` at five-minute intervals using six fifty-second sleeps between calls; observed PENDING, RUNNING, then COMPLETED with exit 0:0. No worktree file changed while pending/running.
+  20. `"$PYTHON" -s -P -m pipeline.selection.som check --run 20261031-01 && sacct -X -j 60580584 --format=JobID%20,Elapsed,AllocCPUS,ReqMem -n`: PASS; production checker printed `som check OK: 16 maps`. Appended required step-7 wait and success entries. Accounting will gate the next submission; no measured timings or SOM diagnostics are copied into this report.
+  21. Before the fit array, a Python-stdin preflight ran `sacct -X -j 60580584 --format=JobID%20,Elapsed,AllocCPUS,ReqMem -n`, applied the card's charge formula and added the array's worst-case charge; PASS. Then `git status --short --ignored`, clean-diff/untracked checks, and `"$PYTHON" -s -P -m pipeline.evaluation.compare prepare --run 20261031-01 --folds-run 20261031-01 --evaluation-run 20261031-01 --som-run 20261031-01` passed. `sbatch scripts/comparison/fit.sh` submitted array `60581714` once, from clean commit `081fe8b`.
+  22. The self-written accounting monitor used `sacct -X -j 60581714 --format=JobID%24,State%24,Elapsed,ExitCode -n -P` after six fifty-second sleeps. Slurm returned the compressed pending row `60581714_[2-15%8]|PENDING|00:00:00|0:0`. The monitor skipped that row and incorrectly treated the absence of individual rows as an error, exiting 2. This was a monitoring error, not a confirmed scientific or Slurm-task failure. Applied the user's unattended stop rule: no verdict submission or step-9 reproduction.
+  23. Kept the worktree unchanged while the already-submitted array finished. Read only `squeue -h -j 60581714 -o '%i|%T'` at five-minute intervals using six fifty-second sleeps between calls, until the queue was empty. The stop reason and completion-wait status were appended to the authorized progress log; no other card's jobs were queried.
+  24. For the required final compute summary, read `sacct --help`, which documents `--array` as expanding array tasks onto separate lines. Then read only `sacct -X --array -j 60580584,60581714 --format=JobID%24,State%24,ExitCode,Elapsed,AllocCPUS,ReqMem -n -P`. Confirmed all seventeen submitted jobs/tasks were COMPLETED with exit 0:0 and applied the card's charge formula. The measured charge is given in the final chat, not copied into this public report.
+  25. Final acceptance, in this order: `ruff check pipeline tests`; `"$PYTHON" -s -P -m pytest`; `"$PYTHON" -s -P -m pytest tests/test_runtime_r1.py -k r0_unchanged`; the section-6 pin-history command; the section-6 allowed-file `git diff --stat` command; `"$PYTHON" -s -P -m pipeline.selection.som check --run 20261031-01`; `git status --short --ignored` plus clean-diff/untracked checks; and finally `"$PYTHON" -s -P -m pipeline.evaluation.compare check --run 20261031-01`. Everything preceding the final comparison command passed. The comparison command exited 1 with `comparison missing or invalid products`, `comparison top-level output set`, and `comparison missing or invalid plan or record`; the weighting/bootstrap/metric/verdict outputs and final comparison record were never generated after the stop. No per-scenario raw-fit failure was reported by this final checker. Appended the step-10 failure entry, then filled this report and committed it.
+
+- **Results:**
+
+  | Section-6 acceptance | Result |
+  |---|---|
+  | Ruff pipeline/tests | PASS, including final run |
+  | Full pytest including all c01/c02 tests | PASS: 160, no skipped tests, including final run |
+  | Standalone R0 unchanged test | PASS, including final run |
+  | First runtime/test commit is the R0 pin, test file only | PASS: `3399c7c`, only `tests/test_runtime_r1.py` |
+  | Diff restricted to section-4 files and this report | PASS: thirteen files |
+  | Production SOM check | PASS: `som check OK: 16 maps`; clean record, settings, agreement and repeat checks passed |
+  | Production comparison check | FAIL/incomplete: stopped before weighting, bootstrap, metrics, verdict and final record generation; final command exited 1 |
+  | Optional R0 reproduction | NOT RUN: stopped before step 9; no staging-presence claim was made |
+  | Git status | PASS before the report edit: only permitted ignored `.ruff_cache/`; checked again after the report commit |
+
+  - Slurm job `60580584` and all sixteen tasks of `60581714` completed with exit 0:0. Thus all ninety-six fits completed their CLI count/file gates; the final comparison checker reported only missing aggregation/record products. This does not establish a scientific promotion verdict.
+  - Charged Slurm use stayed within the card's budget. No additional job was submitted after the monitor error. Login-node tests, rehearsal and assigned checks were used as the card specifies.
+  - Production SOM record: `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/som/20261031-01/record.json`.
+  - Rehearsal SOM record: `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/rehearsal-1/records/som/20261031-01/record.json`.
+  - Comparison plan and completed fit products: `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/data/comparison/20261031-01/plan.json` and its `fits/` directory. These cite clean commit `081fe8b`.
+  - Comparison record `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/comparison/20261031-01/record.json` was not created.
+  - Verdict `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/data/comparison/20261031-01/verdict.json` was not created; `metrics.json`, `weights/` and `bootstrap/` are also absent.
+  - Progress log: `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/progress.log`. SOM log: `/pscratch/sd/y/yhzhang/DESC-PZDC/logs/pzdc_som_60580584.out`; fit logs: `/pscratch/sd/y/yhzhang/DESC-PZDC/logs/pzdc_comparison_fit_60581714_<index>.out`.
+- **Deviations from the card, and why:** the self-written monitor mishandled a normal compressed pending-array display. The stricter unattended stop instruction was applied rather than continuing to verdict. Already-submitted tasks were allowed to finish with the worktree frozen, then the required stop report was written. The later expanded accounting read was solely for the requested stop summary. No expected scientific value, constant, seed, recipe or output was changed or rerun. No worktree, environment, other card, submission or staging file was modified; no push, upload or deletion was performed.
+- **Open questions for review:** review the monitor error and authorize any continuation. The immutable plan and completed fits cite `081fe8b`; this required stop-report commit is later than that execution commit, so the real-run provenance guard must be respected when deciding how to resume. No verdict has been generated or inspected.
+- **Continuation by Claude, 31 October 2026** (steps 8 to 10 after the worker's stop; the worker's report above is unchanged apart from the status line):
+  - Why a separate checkout: `compare verdict` loads the plan with `require_clean=True`, which needs the clean source commit to equal `plan.json`'s `081fe8b1fb2e73220829cac5e2e0496586fc9c09`; this branch's HEAD is the stop-report commit `2496ad7`, which differs from it only in this card. A detached worktree at the plan commit, inside the project folder: `git -C /pscratch/sd/y/yhzhang/DESC-PZDC/development worktree add --detach /pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/verdict-081fe8b 081fe8b1fb2e73220829cac5e2e0496586fc9c09`. Its `records.git_describe(paths.code())` is the plan commit, clean, before and after the job.
+  - Budget preflight with the card's charge formula over `sacct -X --array -j 60580584,60581714`, plus the verdict's worst case: PASS.
+  - Step 8: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/verdict-081fe8b && . ./ENV.sh && sbatch scripts/comparison/verdict.sh` submitted job `60610669` once, after checking that the comparison record folder and `verdict.json` were absent. Monitored with `sacct -X -j 60610669 -n -P --format=State,Elapsed,ExitCode`; COMPLETED, exit 0:0. Log `/pscratch/sd/y/yhzhang/DESC-PZDC/logs/pzdc_comparison_verdict_60610669.out` (commit line `081fe8b1fb2e`, ends `comparison verdict recorded`). The verdict was read by Claude and is not copied here.
+  - Step 9: `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c05_r1_track && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.evaluation.compare reproduce-r0 --staging-run 20261031-01 --work /pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/reproduce-r0-1` (staging `VERSION` present; work folder absent before) printed `R0 reproduce: 2/2 within atol 1e-6`, with `bitwise False` for both pairs, and exited 0.
+  - Step 10, from this worktree at `2496ad7`, every section-6 acceptance command once more:
+
+  | Section-6 acceptance | Result |
+  |---|---|
+  | Ruff pipeline/tests | PASS |
+  | Full pytest including all c01/c02 tests | PASS: 160 passed |
+  | Standalone R0 unchanged test | PASS |
+  | First runtime/test commit is the R0 pin, test file only | PASS: `3399c7c`, only `tests/test_runtime_r1.py` |
+  | Diff restricted to section-4 files and this report | PASS: thirteen files |
+  | Production SOM check | PASS: `som check OK: 16 maps` |
+  | Production comparison check | PASS: `comparison check OK: 16 scenarios, 96 fits`, exit 0; the record's commit equals the plan's, clean |
+  | Optional R0 reproduction | PASS: 2/2 within atol 1e-6 |
+  | Git status | PASS: only the ignored `.ruff_cache/` |
+
+  - Records and products: comparison record `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/records/comparison/20261031-01/record.json` (verdict in `extra.verdict`); `verdict.json`, `metrics.json`, `weights/` and `bootstrap/` in `/global/cfs/cdirs/lsst/groups/MCP/CosmoCloud/DESC-PZDC/output/data/comparison/20261031-01/`; reproduction files in `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/reproduce-r0-1/`.
+  - Compute: one more shared job (4 CPUs, 7G); the card's total stays within its 3.1 node-hours, with no resubmission.
+  - Open: the detached worktree `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c05_r1_track/verdict-081fe8b` stays until the user approves its removal (`git worktree remove`).
