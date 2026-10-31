@@ -1,25 +1,29 @@
 # Current state
 
-Updated 31 October 2026.
+Updated 1 November 2026.
 
 ## Done
 
 - Phase S (set-up) on NERSC Perlmutter: the fork, the worktrees `development`, `submission` and `evaluation`, v1 archived on CFS, RAILConda built, validated and locked (`documents/COMPUTING.md`), the skeleton.
 - c01 (data layer), c02 (shipped runtime and gates), c03 (the R0 entry `som_augmentation`, version `20261031-01`: tarball on CFS, three entry files uncommitted in `submission/`) and c05 (32 x 32 SOMs, R1, the R0 against R1 comparison; verdict in the records on CFS): merged.
 
-## Paused
+## In progress
 
-- c04_rehearsal stopped in step 1: its clean room seemed to conflict with the rule against overriding ENV.sh's temporary and cache settings. The user has decided that the card's clean room, run as written, is allowed; c04 waits for the user to restart it. The R0 submission waits for c04 and the user's gates.
+- c04_rehearsal: phase 1 resumes at step 6. Copies from CFS keep mode and timestamps only, and the existing `tests/public` copy is checked by checksum. Phase 1 ends before the user's G4.
+- c06_som100: steps 1-6 done; it resumes at step 7 with `rehearsal-2`. Rehearsal 1 failed only on `omp_threads`: 15 GB with 8 CPUs made the shared queue raise the job to 9 CPUs, so the launcher now asks for 14 GB. Run ids `20261031-02`.
+- c07_mocks: Diffsky (roman_rubin_2023 v1.1.3) and CosmoDC2 (v1.1.4) samples. The noise is identified from the public test files among eight pre-registered ObsCondition set-ups, and it includes extended-source errors. Run id `20261031-03`; the input of R2. GalSBI is deferred.
 
 ## Next
 
-- c06_som100: 100 x 100 SOMs with 1,000 contiguous cell groups, and R0 against R1 again under the organisers' point metrics (run ids `20261031-02`).
-- c07_mocks: Diffsky (roman_rubin_2023 v1.1.3) and CosmoDC2 (v1.1.4) mock samples with the challenge's survey noise, identified from the public test files (run id `20261031-03`); the input of R2. GalSBI is deferred.
+- c08 (to write): the Last Journey Diffsky mock `sdss_feniks_hizels_261013_10_14_2026` (`/global/cfs/cdirs/hacc/OpenCosmo/LastJourney/synthetic_galaxies/`), read with opencosmo, with c07's noise, under a new run id.
+- c09 (to write): the R2 recipe and its pre-registered comparison with R0 and R1.
 
 ## Open
 
-- AGENTS.md section 3 does not yet state the clean-room exception.
+- AGENTS.md does not yet state two exceptions that the user approved: the c04 clean room, and the opencosmo environment `/pscratch/sd/y/yhzhang/DESC-PZDC/work/opencosmo_env` (opencosmo and hdf5plugin, only for reading Last Journey mocks).
+- On the shared queue, 8 CPUs take at most 14 GB and 4 CPUs 7 GB; more memory raises the CPU count.
 - The validation fold covers only part of the faint test population in task sets 2-4; labelled mocks for R2 start with c07.
+- TPZ and GPz: the challenge allows `pz-rail-*` requirements, AGENTS.md does not; to be decided after R2.
 - CI-clean rehearsal environment: a recipe, built at each rehearsal.
 - MockConda, CosmoConda and TensorConda: later.
 - SOMZCloud on the new RAILConda: checked when that project resumes.
