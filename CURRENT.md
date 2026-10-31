@@ -1,25 +1,24 @@
 # Current state
 
-Updated 30 October 2026.
+Updated 31 October 2026.
 
 ## Done
 
-- Phase S (set-up) on NERSC Perlmutter:
-  - the fork `CosmoCloudZhang/DESC-PZDC`, with `main` mirroring upstream at `80a8d45`;
-  - the worktrees `development`, `submission` and `evaluation` in `/pscratch/sd/y/yhzhang/DESC-PZDC`;
-  - v1 archived on CFS (`DESC-PZDC/archive/v1_20261030`);
-  - RAILConda built, validated on compute nodes and locked (`documents/COMPUTING.md`);
-  - this skeleton, the first commit on `development`.
+- Phase S (set-up) on NERSC Perlmutter: the fork, the worktrees `development`, `submission` and `evaluation`, v1 archived on CFS, RAILConda built, validated and locked (`documents/COMPUTING.md`), the skeleton.
+- c01 (data layer), c02 (shipped runtime and gates), c03 (the R0 entry `som_augmentation`, version `20261031-01`: tarball on CFS, three entry files uncommitted in `submission/`) and c05 (32 x 32 SOMs, R1, the R0 against R1 comparison; verdict in the records on CFS): merged.
+
+## Paused
+
+- c04_rehearsal stopped in step 1: its clean room seemed to conflict with the rule against overriding ENV.sh's temporary and cache settings. The user has decided that the card's clean room, run as written, is allowed; c04 waits for the user to restart it. The R0 submission waits for c04 and the user's gates.
 
 ## Next
 
-Cards in `documents/tasks/` (deadline: 31 October 2026):
-1. `c01_data_layer` and `c02_runtime_template`, in parallel.
-2. `c03_r0_build`, then `c04_rehearsal`: the R0 entry `som_augmentation`.
-3. `c05_r1_track`, in parallel with c03 and c04: R1 against R0 under the pre-registered rule.
+- c06_som100: 100 x 100 SOMs with 1,000 contiguous cell groups, and R0 against R1 again under the organisers' point metrics (run ids `20261101-01`).
 
 ## Open
 
+- AGENTS.md section 3 does not yet state the clean-room exception.
+- The validation fold covers only part of the faint test population in task sets 2-4; labelled mocks (R2, MockConda) are later work.
 - CI-clean rehearsal environment: a recipe, built at each rehearsal.
 - MockConda, CosmoConda and TensorConda: later.
 - SOMZCloud on the new RAILConda: checked when that project resumes.
