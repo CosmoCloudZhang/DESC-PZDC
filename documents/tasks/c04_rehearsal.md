@@ -202,23 +202,32 @@ Below, `$R` is `/pscratch/sd/y/yhzhang/DESC-PZDC/rehearsal/20261031-01`. Through
 6. Rehearsal folder, entry-file hashes, and `tests/public` as a real folder (a symbolic link would not work: the challenge's `.gitignore` pattern `public/` matches folders only). Expect `OK` for the manifest and no other output:
 
    ```bash
-   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && R=/pscratch/sd/y/yhzhang/DESC-PZDC/rehearsal/20261031-01 && mkdir -p /pscratch/sd/y/yhzhang/DESC-PZDC/rehearsal && mkdir "$R" "$R/home" "$R/tmp" && cd "$PZDC_SUBMISSION" && sha256sum tests/test_som_augmentation.py requirements_som_augmentation.txt .github/workflows/submit_som_augmentation.yaml > "$R/entry_files.sha256" && mkdir tests/public && cp -p "$PZDC_PUBLIC"/extracted/public/pz_challenge_taskset_*_{training,test}_{1yr,10yr}.hdf5 tests/public/ && cd tests && echo "d94dac14344eeb46bc1bba777ee02363bd57b6130bc555d880264ba6b78617b4  $PZDC_PUBLIC/PROVENANCE/SHA256_EXTRACTED.txt" | sha256sum -c - && sha256sum -c --strict --quiet "$PZDC_PUBLIC/PROVENANCE/SHA256_EXTRACTED.txt"
+   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && R=/pscratch/sd/y/yhzhang/DESC-PZDC/rehearsal/20261031-01 && mkdir -p /pscratch/sd/y/yhzhang/DESC-PZDC/rehearsal && mkdir "$R" "$R/home" "$R/tmp" && cd "$PZDC_SUBMISSION" && sha256sum tests/test_som_augmentation.py requirements_som_augmentation.txt .github/workflows/submit_som_augmentation.yaml > "$R/entry_files.sha256" && mkdir tests/public && cp --preserve=mode,timestamps "$PZDC_PUBLIC"/extracted/public/pz_challenge_taskset_*_{training,test}_{1yr,10yr}.hdf5 tests/public/ && cd tests && echo "d94dac14344eeb46bc1bba777ee02363bd57b6130bc555d880264ba6b78617b4  $PZDC_PUBLIC/PROVENANCE/SHA256_EXTRACTED.txt" | sha256sum -c - && sha256sum -c --strict --quiet "$PZDC_PUBLIC/PROVENANCE/SHA256_EXTRACTED.txt"
    cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.submission.rehearsal public
    ```
+
+   **Resuming after the 31 October stop in this step.** The resumed run of 31 October created `$R` with `home/`, `tmp/` and `entry_files.sha256`, and copied the 32 files into `submission/tests/public/`. Its `cp -p` then exited 1, because the copies on scratch cannot take the `lsst` group of the originals on CFS (the contents were copied; `cp --preserve=mode,timestamps` above avoids this from now on). Keep those folders and files: do not re-create, delete or re-copy them, and do not run `preflight` again (it ran once, before step 6, and passed; the stop condition on folders it requires to be absent refers to that run). Run only the rest of this step:
+
+   ```bash
+   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && cd "$PZDC_SUBMISSION/tests" && echo "d94dac14344eeb46bc1bba777ee02363bd57b6130bc555d880264ba6b78617b4  $PZDC_PUBLIC/PROVENANCE/SHA256_EXTRACTED.txt" | sha256sum -c - && sha256sum -c --strict --quiet "$PZDC_PUBLIC/PROVENANCE/SHA256_EXTRACTED.txt"
+   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.submission.rehearsal public
+   ```
+
+   Then compare the existing `$R/entry_files.sha256` as below. A checksum that fails is a stop.
 
    The three hashes in `$R/entry_files.sha256` must equal the `sha256sum` values in c03's section 10 report on branch `card/c03_r0_build` (read in step 1); otherwise stop.
 
 7. **L1a** (login node, about 10 min; premade files only), then its check; record the result in section 10 and commit:
 
    ```bash
-   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && mkdir -p "$PZDC_SUBMISSION/submissions" && mkdir "$PZDC_SUBMISSION/submissions/som_augmentation" && cp -p "$PZDC_OUTPUT"/staging/som_augmentation/20261031-01/* "$PZDC_SUBMISSION/submissions/som_augmentation/" && bash scripts/rehearsal/run_level.sh l1a; echo "exit $?"
+   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && mkdir -p "$PZDC_SUBMISSION/submissions" && mkdir "$PZDC_SUBMISSION/submissions/som_augmentation" && cp --preserve=mode,timestamps "$PZDC_OUTPUT"/staging/som_augmentation/20261031-01/* "$PZDC_SUBMISSION/submissions/som_augmentation/" && bash scripts/rehearsal/run_level.sh l1a; echo "exit $?"
    cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.submission.rehearsal check --level l1a
    ```
 
 8. **L1b** (full harness, RAILConda, re-staged from staging). While it runs, build the clean venv on the login node without editing the worktree. Follow the job, then check it; section 10; commit:
 
    ```bash
-   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && test -z "$(git status --porcelain)" && rm -rf "$PZDC_SUBMISSION/submissions/som_augmentation" && mkdir "$PZDC_SUBMISSION/submissions/som_augmentation" && cp -p "$PZDC_OUTPUT"/staging/som_augmentation/20261031-01/* "$PZDC_SUBMISSION/submissions/som_augmentation/" && sbatch scripts/rehearsal/l1b.sh
+   cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && test -z "$(git status --porcelain)" && rm -rf "$PZDC_SUBMISSION/submissions/som_augmentation" && mkdir "$PZDC_SUBMISSION/submissions/som_augmentation" && cp --preserve=mode,timestamps "$PZDC_OUTPUT"/staging/som_augmentation/20261031-01/* "$PZDC_SUBMISSION/submissions/som_augmentation/" && sbatch scripts/rehearsal/l1b.sh
    cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && bash scripts/rehearsal/build_venv.sh venv
    cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && squeue -u yhzhang -h -o "%i %j %T %M" && sacct -j <job id> -X -o JobID,JobName,State,Elapsed,ExitCode
    cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c04_rehearsal && . ./ENV.sh && "$PYTHON" -s -P -m pipeline.submission.rehearsal check --level l1b

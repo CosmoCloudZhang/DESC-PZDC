@@ -14,11 +14,12 @@ Updated 31 October 2026.
 ## Next
 
 - c06_som100: 100 x 100 SOMs with 1,000 contiguous cell groups, and R0 against R1 again under the organisers' point metrics (run ids `20261031-02`).
+- c07_mocks: Diffsky (roman_rubin_2023 v1.1.3) and CosmoDC2 (v1.1.4) mock samples with the challenge's survey noise, identified from the public test files (run id `20261031-03`); the input of R2. GalSBI is deferred.
 
 ## Open
 
 - AGENTS.md section 3 does not yet state the clean-room exception.
-- The validation fold covers only part of the faint test population in task sets 2-4; labelled mocks (R2, MockConda) are later work.
+- The validation fold covers only part of the faint test population in task sets 2-4; labelled mocks for R2 start with c07.
 - CI-clean rehearsal environment: a recipe, built at each rehearsal.
 - MockConda, CosmoConda and TensorConda: later.
 - SOMZCloud on the new RAILConda: checked when that project resumes.
