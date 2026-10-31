@@ -4,7 +4,7 @@
 #SBATCH --qos=shared
 #SBATCH --nodes=1
 #SBATCH --cpus-per-task=8
-#SBATCH --mem=15G
+#SBATCH --mem=14G
 #SBATCH --time=03:00:00
 #SBATCH --job-name=pzdc_som
 #SBATCH --output=/pscratch/sd/y/yhzhang/DESC-PZDC/logs/%x_%j.out
