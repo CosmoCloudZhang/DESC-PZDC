@@ -1,0 +1,12 @@
+# SOM settings per run id (pipeline.selection.som.settings). A run's settings never change once its folder exists.
+# n_groups = 0: no grouping; every cell is its own unit (c05).
+
+[runs."20261031-01"]
+rows = 32
+columns = 32
+n_groups = 0
+
+[runs."20261031-02"]
+rows = 100
+columns = 100
+n_groups = 1000
