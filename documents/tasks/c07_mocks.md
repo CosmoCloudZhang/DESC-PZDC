@@ -73,7 +73,7 @@ Style: AGENTS.md section 5 and the docstring format of `pipeline/paths.py` (`Arg
      - `check --run 20261031-03` re-reads both truth files and checks the columns, dtypes, the row count 1,000,000, unique `object_id` 0 to N−1, the cuts, finiteness, and the sha256 values in `sample.json` for the outputs. It prints `sample check OK: 2 catalogues` or the failures, and never prints values.
    - Read only the columns you need (h5py dataset by dataset; `pyarrow.parquet.read_table(..., columns=...)` per file), one file at a time.
    - Tests on tiny synthetic Diffsky-like HDF5 and CosmoDC2-like parquet files in `tmp_path`: the cuts, the size recipe on hand-computed values, the seeded draw (identical twice, different for another name), the column layout, `source_file` and `source_row` pointing back to the right input rows, the dirty-tree and existing-folder refusals, and `check` failing on a corrupted output.
-   - `scripts/mocks/sample.sh` from `scripts/template.sh` (keep its environment, thread exports and commit echo): `--qos=shared --cpus-per-task=8 --mem=15G --time=02:00:00 --job-name=pzdc_mocks_sample`; `"${PYTHON}" -s -P -m pipeline.mocks.catalogs sample --run 20261031-03`.
+   - `scripts/mocks/sample.sh` from `scripts/template.sh` (keep its environment, thread exports and commit echo): `--qos=shared --cpus-per-task=8 --mem=14G --time=02:00:00 --job-name=pzdc_mocks_sample`; `"${PYTHON}" -s -P -m pipeline.mocks.catalogs sample --run 20261031-03`.
    - Run ruff, the full suite and `bash -n scripts/mocks/sample.sh`; commit; `git status --short --ignored && sbatch scripts/mocks/sample.sh`; follow it with `sacct -X -j <jobid> --format=JobID%24,State%24,ExitCode,Elapsed -n -P`; then `"$PYTHON" -s -P -m pipeline.mocks.catalogs check --run 20261031-03`.
 3. **Noise maps and identification** (`config/noise.toml`, `pipeline/mocks/noise.py`, `tests/test_mocks_noise.py`; login node).
    - `config/noise.toml`: the map source folder, the 38 map files of section 3 by depth, band and quantity, nside 128, the bands, and the candidates below.
@@ -110,7 +110,7 @@ Style: AGENTS.md section 5 and the docstring format of `pipeline/paths.py` (`Arg
      - the sha256 values in the record, and that the record is present and clean.
 
      It prints `noise check OK: 4 samples` or the failures, and never prints values. It also writes `noise_check.json`: per depth and band, the median error of the noisy mocks and of the public test files of task sets 2–3 in 0.25-mag bins of the observed magnitude, and their ratio. This is a diagnostic, reported and not judged.
-   - `scripts/mocks/noise.sh`: `--qos=shared --cpus-per-task=8 --mem=15G --time=02:00:00 --job-name=pzdc_mocks_noise`; `"${PYTHON}" -s -P -m pipeline.mocks.noise apply --run 20261031-03`.
+   - `scripts/mocks/noise.sh`: `--qos=shared --cpus-per-task=8 --mem=14G --time=02:00:00 --job-name=pzdc_mocks_noise`; `"${PYTHON}" -s -P -m pipeline.mocks.noise apply --run 20261031-03`.
    - Run ruff, the full suite and `bash -n scripts/mocks/noise.sh`; commit; `git status --short --ignored && sbatch scripts/mocks/noise.sh`; follow it; then `"$PYTHON" -s -P -m pipeline.mocks.noise check --run 20261031-03`.
 5. **Report.** Fill in section 10 after every job has finished, run the acceptance commands once more, and commit.
 
@@ -130,7 +130,7 @@ Each line is a command and its expected result; each starts with `cd /pscratch/s
 
 - **Output run folder, with its exact id** (new; this card creates it): `$PZDC_OUTPUT/data/mocks/20261031-03/` (`<name>_truth.hdf5` ×2, `sample.json`, `maps/` with `manifest.json`, `noise_identification.json`, `<name>_<depth>.hdf5` ×4, `noise_check.json`; about 1 GB) and its record `$PZDC_OUTPUT/records/mocks/20261031-03/record.json`.
 - **Scratch:** `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c07_mocks/` (`progress.log`, `sources.json`, `inventory.json`), `/pscratch/sd/y/yhzhang/DESC-PZDC/cache/sources/c07/` (the wheel and its unpacked copy); Slurm logs in `$PZDC_LOGS`. Temporary and cache files that `ENV.sh` places inside the project folder (pip's cache, pytest's `tmp_path`, bytecode) are allowed.
-- **Compute:** Slurm, QOS `shared`, two jobs of 8 CPUs and 15 GB for at most 2 h each, at most one resubmission each after a fix: at most 4 × 2 h × 8/256 = 0.25 node-hours. Tests, `check`, `maps` and `identify` run on the login node.
+- **Compute:** Slurm, QOS `shared`, two jobs of 8 CPUs and 14 GB (15 GB would make the shared QOS raise them to 9 CPUs) for at most 2 h each, at most one resubmission each after a fix: at most 4 × 2 h × 8/256 = 0.25 node-hours. Tests, `check`, `maps` and `identify` run on the login node.
 
 ## 8. Card-specific rules
 
