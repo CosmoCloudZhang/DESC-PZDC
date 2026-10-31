@@ -1,0 +1,137 @@
+# c07_mocks: Diffsky and CosmoDC2 mock samples with the challenge's survey noise
+
+## 1. Branch and worktree
+
+- Branch `card/c07_mocks`, from the `development` commit that adds this card. The card was written against `development` at `9dcb087`; if `development` has moved since, read `git log 9dcb087..development` before starting. Record the actual base commit in the report.
+- Worktree, created once by Claude (reuse it; never re-create, reset or remove it):
+
+  ```bash
+  git -C /pscratch/sd/y/yhzhang/DESC-PZDC/development worktree add /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c07_mocks -b card/c07_mocks development
+  # every later command: cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c07_mocks && . ./ENV.sh && <command>
+  ```
+- Other cards run at the same time: `c06_som100` and possibly `c04_rehearsal`, each in its own worktree with its own Slurm jobs. Never touch their worktrees, branches, jobs or outputs; follow only your own job ids.
+
+## 2. Goal
+
+Two labelled mock catalogues, Diffsky (`roman_rubin_2023` v1.1.3) and CosmoDC2 (v1.1.4), each as one fixed noiseless sample and as noisy samples for the 1yr and 10yr depths. The noise is the challenge's own: RAIL's `ObsCondition` degrader, which is photErr's `LsstErrorModel` with the baseline v5.1 WFD survey-condition maps. It is identified from the error columns of the public test files and checked against them. These samples are the input of the R2 recipe (mock augmentation), which a later card adds to the runtime and compares with R0 and R1. Rubin bands only; no recipe, fit or comparison in this card.
+
+## 3. Context
+
+- **User's decisions, 31 October 2026** (quoted):
+  > R2 augments the training sets with labelled mock galaxies. Use the latest versions of Diffsky and CosmoDC2 on NERSC; GalSBI is deferred. Redo the photometric noise following what the data challenge has been doing.
+- **AGENTS.md rules this card relies on** (quoted): "Survey maps come only from `/global/cfs/cdirs/lsst/groups/PZ/users/qhang/baseline_v5.1_maps/`, copied with checksums." "Noise is added once, to truth photometry. Never add noise to columns that already hold noisy photometry." "Non-detections and faint values are filled by the one shared function, the same way for references, targets and mocks." "Recipes and mocks are chosen only on the validation fold, by the pre-registered rule." RAILConda is locked, and there are no other environments.
+- **The challenge's noise** (the challenge's `docs/index.rst`, "Photometric Smearing"): RAIL's wrapping of photErr, "extended and wrapped to account for realistic observing strategies", using "spatially varying depth maps" from the operations simulation. In RAIL this is `rail.creation.degraders.observing_condition_degrader.ObsCondition` (package `pz-rail-astro-tools`, which is **not** in RAILConda). Its documented interface, from the stub `rail/interactive/creation/degraders/observing_condition_degrader.pyi` in RAILConda:
+  - it assigns each galaxy to a HEALPix pixel of `mask` (nside 128), with probabilities from `weight` (uniform when `weight=""`);
+  - it builds an `LsstErrorModel` per pixel from `map_dict`, whose keys are `LsstErrorModel` arguments (`m5`, `nVisYr`, `airmass`, `gamma`, `msky`, `theta`, `km`, `tvis`, `EBV`, and scalars such as `nYrObs`), each a number or a map path (per band for `m5`, `nVisYr`, `gamma`, `msky`, `theta`, `km`);
+  - `tot_nVis_flag=True` means that an `nVisYr` map holds the total number of visits in `nYrObs` years;
+  - arguments that are not passed take `LsstErrorModel`'s defaults.
+  The organisers' `map_dict` is not published. This card therefore identifies it from the public test files (step 3), among the candidates listed there.
+- **Earlier cards:** c01's `pipeline.paths`, `pipeline.records.write_record` and `git_describe`, `pipeline.data.scenarios` (`scenarios()`, `derive_seed(*keys)`), `pipeline.data.catalog` (public file paths and `verify_snapshot`) and `pipeline.data.features` (the shared fill function; this card stores mocks like the public files, with NaN for non-detections, and never fills them); c02's `pipeline.submission.runtime` (`ZGRID`, upper end 3.0). c05's and c06's SOM and comparison code is not used.
+- **Inputs (read-only):**
+  - Diffsky: `/global/cfs/cdirs/lsst/shared/xgal/roman-rubin/roman_rubin_2023_v1.1.3/`, 99 HDF5 files `roman_rubin_2023_z_{0_1,1_2,2_3}_cutout_<n>.hdf5` (33 cutouts, each with all three redshift slabs; about 212 GB in total). This is the newest of `v1.1.1`–`v1.1.3` in that folder. Each file has a `metaData` group and one group per snapshot (names are digits), each with datasets including `ra`, `dec`, `redshift` (observed, with peculiar velocity), `redshiftHubble`, `galaxy_id` and `LSST_obs_{u,g,r,i,z,y}` (observed frame, with dust).
+  - CosmoDC2: `/global/cfs/cdirs/lsst/shared/xgal/cosmoDC2/cosmoDC2_v1.1.4_parquet/`, 131 files `cosmoDC2_v1.1.4_image_healpix<n>.parquet` (about 17 million rows and 308 columns each), including `ra`, `dec`, `redshift` (observed), `redshift_true`, `galaxy_id` and `mag_{u,g,r,i,z,y}_lsst` (lensed, with host extinction). The folders `cosmoDC2_v1.1.4_parquet_r1` and `_r2` are not used; step 1 reports how they differ (file names and schemas only).
+  - Survey maps, under `/global/cfs/cdirs/lsst/groups/PZ/users/qhang/baseline_v5.1_maps/`:
+    - `Y1/WFD/` and `Y10/WFD/`: `baseline_v5_1_0_10yrs_{ExgalM5,Median_seeingFwhmEff,Nvisits}_<b>-band-{1,10}-year-wfd_HEAL.fits` for b in ugrizy (36 files);
+    - `EBV/ebv-nside-128-gcrs.fits`;
+    - `masks/WFD-mask-nside-128.fits`.
+    `Y4/`, `DDF/` and `masks/DDF-mask-nside-128.fits` are not used.
+  - The public test files of the 16 scenarios, through c01's paths and snapshot check: their positions and photometry only (`ra`, `dec`, `mag_{b}_lsst`, `mag_{b}_lsst_err`). The public training files are not read in this card.
+  - In RAILConda: photerr 1.6.0 (read its source to reproduce `LsstErrorModel` exactly) and healpy 1.20.1.
+  - `ObsCondition`'s source: step 1 downloads the `pz-rail-astro-tools` wheel into the project cache, unpacks it there and only reads it (no install, no import from it, no execution).
+- **Denylist** (never list, read or use): the organisers' data area `/global/cfs/cdirs/lsst/groups/PZ/data`, `nz_reserved.tgz` and any reserved or hidden truth, the full Cardinal and Flagship truth catalogues, v1's quarantined holdout products, and `admin_utils.evaluate_submission`, `run_submission` and `cleanup_submission_files`. In `qhang`'s folder, read only the files listed above.
+
+## 4. Files
+
+- **May create or change:** `config/mocks.toml`, `config/noise.toml`, `pipeline/mocks/__init__.py`, `pipeline/mocks/catalogs.py`, `pipeline/mocks/noise.py`, `tests/test_mocks_catalogs.py`, `tests/test_mocks_noise.py`, `scripts/mocks/sample.sh`, `scripts/mocks/noise.sh`.
+- **Always allowed:** section 10 of this card.
+- **Must not change:** everything else, and always `ENV.sh`, `AGENTS.md`, `pyproject.toml` and `config/entries.toml`. In particular `pipeline/data/`, `pipeline/selection/`, `pipeline/evaluation/` and `pipeline/submission/`.
+
+## 5. Steps
+
+Style: AGENTS.md section 5 and the docstring format of `pipeline/paths.py` (`Arguments`, `Returns`, `Raises`); blank lines inside suites keep their indentation; never run a formatter; runnable modules keep `def main(argv: list[str] | None = None) -> int` and the `__main__` guard. Commit after each step with a clear message (no metric or diagnostic values). Every command starts with `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c07_mocks && . ./ENV.sh && `. The run id is `20261031-03` throughout.
+
+1. **Start checks, sources and inventory** (login node, read-only except `work/` and `cache/`).
+   - Read `AGENTS.md`, `CURRENT.md`, this card, `pipeline/paths.py`, `pipeline/records.py`, `pipeline/data/scenarios.py`, `pipeline/data/catalog.py`, `pipeline/data/features.py`, and photerr's source in RAILConda (`photerr/model.py`, `photerr/lsst.py` or wherever `LsstErrorModel` and its parameters are defined).
+   - Run, in one command: `git merge-base --is-ancestor 6deb775 HEAD && "$PYTHON" -s -P -m pipeline.data.folds --verify 20261031-01 && test ! -e "$PZDC_OUTPUT/data/mocks/20261031-03" && test ! -e "$PZDC_OUTPUT/records/mocks/20261031-03" && echo READY`. Expected: `PASS` and `READY`. Then `ruff check pipeline tests && "$PYTHON" -s -P -m pytest`, and record the test count as the baseline.
+   - Download and unpack `ObsCondition`'s source: `mkdir -p /pscratch/sd/y/yhzhang/DESC-PZDC/cache/sources/c07 && "$PYTHON" -s -P -m pip download --no-deps --only-binary :all: pz-rail-astro-tools -d /pscratch/sd/y/yhzhang/DESC-PZDC/cache/sources/c07 && "$PYTHON" -s -P -m zipfile -e /pscratch/sd/y/yhzhang/DESC-PZDC/cache/sources/c07/<the wheel> /pscratch/sd/y/yhzhang/DESC-PZDC/cache/sources/c07/unpacked`. Record the wheel's name, version and sha256 in `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c07_mocks/sources.json`. Read `rail/creation/degraders/observing_condition_degrader.py`, and any module it imports from the same package, in full. If the download fails, record that and continue with steps 2–3 from the stub and photerr's source; the report must say so.
+   - Inventory into `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c07_mocks/inventory.json`, metadata only: per input folder, the file names, sizes and the datasets or columns (names and dtypes) of the files step 2 uses, their row counts, and the `metaData` of one Diffsky file. Also the file-name and schema differences of `cosmoDC2_v1.1.4_parquet_r1` and `_r2` against `cosmoDC2_v1.1.4_parquet` (no data read from them). Every dataset or column named in section 3 must exist in the files step 2 uses; otherwise stop.
+2. **Noiseless samples** (`config/mocks.toml`, `pipeline/mocks/__init__.py`, `pipeline/mocks/catalogs.py`, `tests/test_mocks_catalogs.py`, `scripts/mocks/sample.sh`).
+   - `config/mocks.toml` holds, per catalogue name (`diffsky`, `cosmodc2`): the folder, the files, the column names (`ra`, `dec`, `redshift`, `galaxy_id`, and the six magnitude columns in the order u, g, r, i, z, y), the cuts and the sample size. The files are fixed here, before any value is read: Diffsky, the three redshift slabs of the four smallest cutout numbers (9921, 9922, 9923, 9924; 12 files); CosmoDC2, the four files with the smallest HEALPix numbers in numeric order. Cuts: all six magnitudes finite, true i < 27.5, 0 < redshift <= 3.0. Sample size: 1,000,000 rows per catalogue, drawn without replacement from all rows that pass the cuts, with `numpy.random.default_rng(scenarios.derive_seed("mocks", "sample", <name>))`, and kept in ascending order of the drawn row positions.
+   - `catalogs.py` CLI:
+     - `sample --run 20261031-03` refuses (exit 1, writing nothing) when `records.git_describe(paths.code())` ends in `-dirty`, or when `$PZDC_OUTPUT/data/mocks/<run>/` exists. Otherwise it writes, per catalogue, `$PZDC_OUTPUT/data/mocks/<run>/<name>_truth.hdf5`: flat HDF5 like the public files, with one dataset per column at the root: `object_id` (int64, 0 to N−1), `ra`, `dec`, `redshift`, `mag_true_{b}_lsst` (float64), `galaxy_id`, and `source_file` (int16, an index into the config's file list) and `source_row` (int64; for Diffsky the row within the concatenation of the file's snapshot groups in sorted group-name order). It also writes `sample.json` with the config, the seed, the counts per file before and after the cuts, and the sha256 of every input file.
+     - `check --run 20261031-03` re-reads both truth files and checks the columns, dtypes, the row count 1,000,000, unique `object_id` 0 to N−1, the cuts, finiteness, and the sha256 values in `sample.json` for the outputs. It prints `sample check OK: 2 catalogues` or the failures, and never prints values.
+   - Read only the columns you need (h5py dataset by dataset; `pyarrow.parquet.read_table(..., columns=...)` per file), one file at a time.
+   - Tests on tiny synthetic Diffsky-like HDF5 and CosmoDC2-like parquet files in `tmp_path`: the cuts, the seeded draw (identical twice, different for another name), the column layout, `source_file` and `source_row` pointing back to the right input rows, the dirty-tree and existing-folder refusals, and `check` failing on a corrupted output.
+   - `scripts/mocks/sample.sh` from `scripts/template.sh` (keep its environment, thread exports and commit echo): `--qos=shared --cpus-per-task=8 --mem=15G --time=02:00:00 --job-name=pzdc_mocks_sample`; `"${PYTHON}" -s -P -m pipeline.mocks.catalogs sample --run 20261031-03`.
+   - Run ruff, the full suite and `bash -n scripts/mocks/sample.sh`; commit; `git status --short --ignored && sbatch scripts/mocks/sample.sh`; follow it with `sacct -X -j <jobid> --format=JobID%24,State%24,ExitCode,Elapsed -n -P`; then `"$PYTHON" -s -P -m pipeline.mocks.catalogs check --run 20261031-03`.
+3. **Noise maps and identification** (`config/noise.toml`, `pipeline/mocks/noise.py`, `tests/test_mocks_noise.py`; login node).
+   - `config/noise.toml`: the map source folder, the 38 map files of section 3 by depth, band and quantity, nside 128, the bands, and the candidates below.
+   - `noise.py maps --run 20261031-03` copies the 38 files into `$PZDC_OUTPUT/data/mocks/<run>/maps/` (keeping the file names), refusing when that folder exists, and writes `maps/manifest.json` with each source path and sha256, which must equal the copy's. Everything later reads the copies.
+   - Reproduce `LsstErrorModel` exactly. From photerr's source, write a vectorised function that gives, for per-object arrays of the error-model parameters, the coadded 5σ depth per band, the observed magnitude for given random normals, and the reported error, with photerr's defaults for everything not passed (including `sigmaSys`, `gamma`, `highSNR`, `decorrelate`, `sigLim`, `ndMode`, `ndFlag` and `extendedType`). Test it against `photerr.LsstErrorModel` instantiated per pixel on synthetic magnitudes for 20 random parameter settings: equal coadded depths and equal reported errors given the same observed magnitudes (rtol 1e-10). If `ObsCondition`'s source shows that it does something photerr does not (extinction applied to magnitudes, a different pixel assignment, column renaming), reproduce that too, and say where in the source.
+   - Candidates for the organisers' `map_dict` (pre-registered; N = 1 for 1yr, 10 for 10yr; maps of that depth):
+     - **A:** `m5` = `ExgalM5`, `nVisYr` = 1, `nYrObs` = 1 (the map is the coadded depth).
+     - **B:** `m5` = `ExgalM5`, `nVisYr` = `Nvisits` with `tot_nVis_flag=True`, `nYrObs` = N.
+     - **C:** `m5` = `ExgalM5`, `nYrObs` = N, `nVisYr` at photerr's default.
+     - **D:** no `m5`; `theta` = `Median_seeingFwhmEff`, `nVisYr` = `Nvisits` with `tot_nVis_flag=True`, `EBV` = the EBV map, `nYrObs` = N, everything else at photerr's default.
+     For each candidate and depth, compute every WFD pixel's predicted coadded depth vector (u…y) with the vectorised function, checked against photerr on 200 random pixels (rtol 1e-10).
+   - **Identification** (`noise.py identify --run 20261031-03`). For each public test file and band, invert each finite (`mag`, `err`) pair into the implied coadded depth under the candidate's error function. Use a band only where the implied random noise-to-signal ratio is at least 0.02; leave out objects with fewer than three such bands. Match each object's implied depths to the nearest WFD pixel's predicted depths over its usable bands (`scipy.spatial.cKDTree` per band pattern). An object matches when the largest absolute residual is below 1e-3 mag. The match fraction is the share of usable objects that match; a file with fewer than 100 usable objects is reported and not judged. The rule, fixed before any value is computed: among the 12 test files of task sets 1–3, take the candidate with the highest mean match fraction over the judged files; it is chosen when its match fraction is at least 0.99 in each of these files that is judged, and at least 8 of them are judged. Task set 4 (blended) is reported, not judged. Also identify `sigLim`: the largest of {0, 1, 2, 3, 5} that does not exceed the smallest signal-to-noise ratio (`1 / (10**(err / 2.5) − 1)`) over all finite values of the 12 files, plus 1e-6. Report, for the chosen candidate, the fraction of NaN values per band and depth, and the distribution of matched pixels against a uniform draw over the mask (a KS statistic over the pixels' i-band depth). Write all of this to `$PZDC_OUTPUT/data/mocks/<run>/noise_identification.json`. Exit 0 only when a candidate is chosen. If none is, do not stop at once: finish the report, commit, and stop before step 4 (that is the hand-back point).
+   - Tests: on synthetic catalogues degraded with photerr under candidates A, B and D, `identify`'s logic picks the candidate that made them, and every object matches; the inversion recovers the depth to 1e-8 for noise-to-signal ratios at or above 0.02; the `maps` refusal and manifest check work.
+   - Run ruff and the full suite; commit; then `"$PYTHON" -s -P -m pipeline.mocks.noise maps --run 20261031-03 && "$PYTHON" -s -P -m pipeline.mocks.noise identify --run 20261031-03`.
+4. **Noisy samples** (`scripts/mocks/noise.sh`; Slurm).
+   - `noise.py apply --run 20261031-03` refuses on a dirty tree, when `noise_identification.json` chose no candidate, or when any output exists. For each catalogue and depth, it assigns every mock object a pixel of the WFD mask as `ObsCondition` does with `weight=""` (uniform), draws the noise with the chosen candidate, the identified `sigLim` and `numpy.random.default_rng(scenarios.derive_seed("mocks", "noise", <name>, <depth>))`, and writes `$PZDC_OUTPUT/data/mocks/<run>/<name>_<depth>.hdf5` with `object_id`, `redshift`, `pixel`, `mag_{b}_lsst` and `mag_{b}_lsst_err` (float64, NaN for non-detections, like the public files). The true magnitudes stay in `<name>_truth.hdf5`. Noise is added once, to the true magnitudes. Then it writes the record `records.write_record("mocks", "20261031-03", ...)` with the config files, seeds, the sha256 of every input (the source files, the map copies, the public test files read in step 3) and every output, and `extra` naming the chosen candidate and `sigLim`.
+   - `noise.py check --run 20261031-03`: the four noisy files exist with the expected columns, dtypes and 1,000,000 rows each, their `object_id` equals the truth file's, the closure test (the identification logic run on each noisy file matches at least 0.999 of its usable objects, each to its own `pixel`), the sha256 values in the record, and the record is present and clean. It prints `noise check OK: 4 samples` or the failures, and never prints values. It also writes `noise_check.json`: per depth and band, the median error of the noisy mocks and of the public test files of task sets 2–3 in 0.25-mag bins of the observed magnitude, and their ratio. This is a diagnostic, reported and not judged.
+   - `scripts/mocks/noise.sh`: `--qos=shared --cpus-per-task=8 --mem=15G --time=02:00:00 --job-name=pzdc_mocks_noise`; `"${PYTHON}" -s -P -m pipeline.mocks.noise apply --run 20261031-03`.
+   - Run ruff, the full suite and `bash -n scripts/mocks/noise.sh`; commit; `git status --short --ignored && sbatch scripts/mocks/noise.sh`; follow it; then `"$PYTHON" -s -P -m pipeline.mocks.noise check --run 20261031-03`.
+5. **Report.** Fill in section 10 after every job has finished, run the acceptance commands once more, and commit.
+
+## 6. Acceptance
+
+Each line is a command and its expected result; each starts with `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c07_mocks && . ./ENV.sh && `.
+
+- `ruff check pipeline tests` reports no errors.
+- `"$PYTHON" -s -P -m pytest` passes, with more tests than the step-1 baseline.
+- `git diff --stat "$(git merge-base development HEAD)"..HEAD` lists only files from section 4 and `documents/tasks/c07_mocks.md`.
+- `"$PYTHON" -s -P -m pipeline.mocks.catalogs check --run 20261031-03` prints `sample check OK: 2 catalogues`.
+- `"$PYTHON" -s -P -m pipeline.mocks.noise identify --run 20261031-03` was run once in step 3 and exited 0 (a candidate chosen). It is not run again: report its exit code from step 3.
+- `"$PYTHON" -s -P -m pipeline.mocks.noise check --run 20261031-03` prints `noise check OK: 4 samples`.
+- `git status --short --ignored` shows only `!!` lines for `.ruff_cache/` and `__pycache__/` folders, and nothing uncommitted.
+
+## 7. Outputs and compute
+
+- **Output run folder, with its exact id** (new; this card creates it): `$PZDC_OUTPUT/data/mocks/20261031-03/` (`<name>_truth.hdf5` ×2, `sample.json`, `maps/` with `manifest.json`, `noise_identification.json`, `<name>_<depth>.hdf5` ×4, `noise_check.json`; about 1 GB) and its record `$PZDC_OUTPUT/records/mocks/20261031-03/record.json`.
+- **Scratch:** `/pscratch/sd/y/yhzhang/DESC-PZDC/work/c07_mocks/` (`progress.log`, `sources.json`, `inventory.json`), `/pscratch/sd/y/yhzhang/DESC-PZDC/cache/sources/c07/` (the wheel and its unpacked copy); Slurm logs in `$PZDC_LOGS`.
+- **Compute:** Slurm, QOS `shared`, two jobs of 8 CPUs and 15 GB for at most 2 h each, at most one resubmission each after a fix: at most 4 × 2 h × 8/256 = 0.25 node-hours. Tests, `check`, `maps` and `identify` run on the login node.
+
+## 8. Card-specific rules
+
+AGENTS.md section 4 always applies. In addition:
+- No fold file, training file, validation file or label is read. The public test files are read only for positions and photometry, in step 3 and in `noise check`'s diagnostic.
+- The files, cuts, sample sizes, seeds, candidates, thresholds and the identification rule of steps 2–3 are fixed. Never change them after any value is computed, and never try another candidate, file set or threshold to make the identification pass: report what happened instead.
+- The full Cardinal and Flagship catalogues are not mocks and are never read. Diffsky and CosmoDC2 are read only from the folders in section 3.
+- Nothing from `pz-rail-astro-tools` is installed, imported or run; its unpacked source is only read. Never install anything anywhere.
+- No metric, match fraction, identified parameter value, count or other diagnostic value in the repository, a commit message, a log line or the report: they stay in the run folder on CFS. The report may name the chosen candidate letter.
+- Every real run (`sample`, `maps`, `apply`) starts from a clean, committed tree. A rerun needs a new run id, which needs the user's approval.
+
+## 9. Stop conditions
+
+Stop, commit what you have, fill in the report and hand back when:
+- `ENV.sh` prints a message, or a package is missing;
+- an acceptance check fails and the fix is outside this card's files;
+- a step needs a path that sections 3, 4 or 7 do not list, or anything on the denylist;
+- the node-hour budget would be exceeded;
+- SSH to Perlmutter is refused, or the certificate has less than 3 hours left before a long step (only when running from the Mac: `ssh-keygen -L -f ~/.ssh/nersc-cert.pub | grep Valid`);
+- anything would be pushed, posted, uploaded, sent or deleted;
+- a step-1 check fails, the output folder already exists, or a column named in section 3 is missing;
+- `identify` chooses no candidate (after the report of step 3);
+- the vectorised error model differs from photerr beyond the step-3 tolerance;
+- a Slurm job fails twice.
+
+## 10. Report (filled in by the worker)
+
+- **Status:** done / partial / blocked.
+- **Base commit and commits:**
+- **What changed:**
+- **Commands run** (exact, in order):
+- **Results:** the record paths, and pass or fail for each acceptance check. No metric values or figures: they stay in the records on CFS.
+- **Deviations from the card, and why:**
+- **Open questions for review:**
