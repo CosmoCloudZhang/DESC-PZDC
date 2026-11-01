@@ -11,7 +11,7 @@ Updated 1 November 2026.
 
 - c04_rehearsal: phase 1 resumes at step 6. Copies from CFS keep mode and timestamps only, and the existing `tests/public` copy is checked by checksum. Phase 1 ends before the user's G4.
 - c06_som100: steps 1-6 done; it resumes at step 7 with `rehearsal-2`. Rehearsal 1 failed only on `omp_threads`: 15 GB with 8 CPUs made the shared queue raise the job to 9 CPUs, so the launcher now asks for 14 GB. Run ids `20261031-02`.
-- c07_mocks: Diffsky (roman_rubin_2023 v1.1.3) and CosmoDC2 (v1.1.4) samples. The noise is identified from the public test files among eight pre-registered ObsCondition set-ups, and it includes extended-source errors. Run id `20261031-03`; the input of R2. GalSBI is deferred.
+- c07_mocks: the Diffsky (roman_rubin_2023 v1.1.3) and CosmoDC2 (v1.1.4) noiseless samples and the copied survey maps are done (run `20261031-03`). The first noise identification rejected its point-source and `auto` candidates. The amended card identifies GAaP extended-source noise, the type that RAIL's truth-to-observed LSST error model uses, and adds it under run `20261101-01`; the input of R2. GalSBI is deferred.
 
 ## Next
 
