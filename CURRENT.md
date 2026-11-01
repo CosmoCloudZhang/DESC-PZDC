@@ -15,7 +15,7 @@ Updated 1 November 2026.
 ## Next
 
 - c08 (to write): the Last Journey Diffsky mock `sdss_feniks_hizels_261013_10_14_2026` (`/global/cfs/cdirs/hacc/OpenCosmo/LastJourney/synthetic_galaxies/`), read with opencosmo, with c07's noise, under a new run id.
-- c09 (to write): the R2 recipe and its pre-registered comparison with R0 and R1.
+- c09_augment (card committed, worktree ready): R2 fills the SOM groups without a training object, R3 those without a spectroscopic label, with c07's noisy mocks resampled to the test occupancy; the training rows are not resampled. Compared with R0 on the validation fold and in a cross-mock test (run id `20261101-02`). Its runs start once c07's noisy mocks exist.
 
 ## Open
 
