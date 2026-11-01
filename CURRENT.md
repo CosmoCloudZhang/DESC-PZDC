@@ -5,7 +5,7 @@ Updated 1 November 2026.
 ## Done
 
 - Phase S (set-up) on NERSC Perlmutter: the fork, the worktrees `development`, `submission` and `evaluation`, v1 archived on CFS, RAILConda built, validated and locked (`documents/COMPUTING.md`), the skeleton.
-- c01 (data layer), c02 (shipped runtime and gates), c03 (the R0 entry `som_augmentation`, version `20261031-01`: tarball on CFS, three entry files uncommitted in `submission/`) c05 (32 x 32 SOMs, R1, the R0 against R1 comparison) and c06 (100 x 100 SOMs with 1,000 groups, R0 against R1 again under the organisers' point metrics, run ids `20261031-02`): merged. Their verdicts are in the records on CFS.
+- c01 (data layer), c02 (shipped runtime and gates), c03 (the R0 entry `som_augmentation`, version `20261031-01`: tarball on CFS, three entry files uncommitted in `submission/`), c05 (32 x 32 SOMs, R1, the R0 against R1 comparison) and c06 (100 x 100 SOMs with 1,000 groups, R0 against R1 again under the organisers' point metrics, run ids `20261031-02`): merged. Their verdicts are in the records on CFS.
 
 ## In progress
 
