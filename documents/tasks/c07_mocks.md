@@ -114,6 +114,82 @@ Style: AGENTS.md section 5 and the docstring format of `pipeline/paths.py` (`Arg
    - Run ruff, the full suite and `bash -n scripts/mocks/noise.sh`; commit; `git status --short --ignored && sbatch scripts/mocks/noise.sh`; follow it; then `"$PYTHON" -s -P -m pipeline.mocks.noise check --run 20261031-03`.
 5. **Report.** Fill in section 10 after every job has finished, run the acceptance commands once more, and commit.
 
+### Amendment of 1 November 2026: GAaP noise under run `20261101-01`
+
+- **User's decision, 1 November 2026** (quoted): "Yes, use GAaP". The extended-source errors are photErr's `extendedType="gaap"`, which RAIL's truth-to-observed pipeline uses for its LSST error model (`rail/pipelines/degradation/apply_phot_errors.py`: `extendedType="gaap"`, `majorCol="major"`, `minorCol="minor"`). They are no longer `"auto"`.
+- **Why.** Step 3's identification under run `20261031-03` (reported in section 10) rejected all eight candidates. Claude then reviewed that report and the public test files' error columns. The stored errors sit at photErr's GAaP factor at the maximum aperture (`aMax` = 2.0″), when:
+  - the PSF comes from the seeing map at the object's pixel;
+  - the map depth `ExgalM5` is the coadded depth;
+  - airmass is 1.
+
+  On that model, the median of stored over predicted error is within about 1 % of 1 in r and i at both depths, with a spread of a few per cent. That spread could mean that the organisers drew pixels at random instead of from positions. Step 3b tests this family and, if pixels were random, finds each object's pixel.
+- **What stays.** Steps 1–3 and run `20261031-03` are done and are never written again. Its truth files, `sample.json`, `maps/` and `noise_identification.json` are now read-only inputs. Steps 3b and 4b below replace step 4. Everything in sections 3–9 holds unless this amendment says otherwise.
+- **Files (additions to section 4):**
+  - `scripts/mocks/identify.sh` (new);
+  - `config/noise.toml` gains a table for run `20261101-01`, and its existing content keeps describing run `20261031-03`;
+  - `pipeline/mocks/noise.py` and `tests/test_mocks_noise.py` change, but the code path of run `20261031-03` keeps working as it is.
+
+3b. **GAaP identification** (`noise.py identify --run 20261101-01`, through Slurm with `scripts/mocks/identify.sh`).
+   - **Inputs:**
+     - the maps in `$PZDC_OUTPUT/data/mocks/20261031-03/maps/`, each checked first against its `manifest.json`;
+     - the public test files, as section 3 says (sha256 against the snapshot manifest, then `catalog.read_test`).
+   - **Candidates** (pre-registered; `extendedType="gaap"` with photErr's default `aMin` and `aMax`; `theta` = the `Median_seeingFwhmEff` map of that depth in every candidate; everything not named takes photErr's default). Each candidate is one choice from each of three options, which gives eight candidates named `GA10`, `GA11`, `GAd0`, `GAd1`, `GD10`, `GD11`, `GDd0`, `GDd1` (depth, airmass, dust):
+     - depth set-up: A or D, as in step 3;
+     - airmass: 1.0 (`1`) or photErr's default (`d`);
+     - dust: variant 0 or 1, as in step 3.
+   - **Ratio.** A value is usable when its stored signal-to-noise ratio, `1 / (10**(err / 2.5) − 1)`, lies in [5, 100]. For a usable finite (`mag`, `err`) value at pixel p:
+     - `nsr_stored = sqrt(max((10**(err / 2.5) − 1)**2 − sigmaSys**2, 0))`;
+     - `nsr_point` is the candidate's random noise-to-signal ratio for a point source at p, with `sigmaSys = 0`, at the stored magnitude plus the dust term for variant 1;
+     - `cap = (aMax / FWHM_TO_SIGMA) / psf_sig(p)`, photErr's GAaP factor `sqrt(A_ap / A_psf)` with both aperture axes at `aMax`, where `psf_sig` is photErr's PSF width (`_get_psf_sig`, `theta × airmass**0.6 / FWHM_TO_SIGMA`);
+     - `s = nsr_stored / (nsr_point × cap)`.
+
+     With the right candidate and pixel, `s ≤ 1` up to rounding, and `s = 1` for every galaxy whose GAaP aperture reaches `aMax`.
+   - **Stage 1, pixels from positions** (`healpy.ang2pix(128, ra, dec, lonlat=True)`). A file is judged when it is one of the task-set 1–3 test files and has at least 100 usable values.
+     - **Exact share:** for each candidate and judged file, the share of usable values with `|s − 1| < 1e-4`.
+     - **Rule:** a candidate passes when its exact share is at least 0.3 in every judged file. Among the passing candidates, the one with the largest mean exact share is chosen, with pixels from positions.
+   - **Stage 2, random pixels** (only if no candidate passes stage 1).
+     - **Candidate:** the one whose largest `|median(s) − 1|` over bands r, i and z and both depths, pooling task sets 1–3 per depth, is smallest.
+     - **Search:** every object of task sets 1–3 with at least four usable bands is searched over every WFD mask pixel. It matches a pixel when `|s_b − 1| < 1e-4` in at least four of its usable bands.
+     - **Rule:** a file's match share is the share of such objects that match exactly one pixel. The candidate is chosen, with random pixels, when its match share is at least 0.3 in every judged file.
+     - **Saved:** the matched pixel of every matched object, per depth (`matched_pixels`), and the distribution of matched pixels against a uniform draw over the mask.
+   - **Stage 3, statistical** (only if stages 1 and 2 both fail). The stage-2 candidate is chosen, as a statistical match, when its largest `|median(s) − 1|` over r, i and z and both depths is at most 0.03. Its pixels are assigned as in step 4 (drawn from the test objects' pixels).
+   - **If no stage chooses a candidate:** write the report, commit, and stop before step 4b.
+   - **Running it.** The search is vectorised and chunked (for example, prefilter the pixels on one band, then check the others). It runs in the Slurm job, never on the login node.
+   - **Output:** `$PZDC_OUTPUT/data/mocks/20261101-01/noise_identification.json`, holding:
+     - every candidate's stage-1 exact shares and medians of `s`, per file and band;
+     - the stage reached, the chosen candidate and how its pixels are assigned;
+     - `sigLim`, identified as in step 3;
+     - the pixel pools for step 4b.
+
+     `identify` refuses when the run folder exists, and exits 0 only when a candidate is chosen.
+   - **Launcher:** `scripts/mocks/identify.sh` from `scripts/template.sh`, with `--qos=shared --cpus-per-task=8 --mem=14G --time=02:00:00 --job-name=pzdc_mocks_identify`; it runs `"${PYTHON}" -s -P -m pipeline.mocks.noise identify --run 20261101-01`.
+   - **Tests** on synthetic catalogues with synthetic sizes, degraded per pixel with `photerr.LsstErrorModel(extendedType="gaap", ...)`:
+     - with pixels from positions, the right candidate is chosen at stage 1;
+     - with random pixels, stage 1 fails, and stage 2 chooses the right candidate with the right matched pixels;
+     - `s ≤ 1`, with the pile-up at 1 for galaxies at the cap;
+     - the stage-3 rule works on a synthetic case.
+   - **Then:** run ruff, the full suite and `bash -n scripts/mocks/identify.sh`; commit; `git status --short --ignored && sbatch scripts/mocks/identify.sh`; follow the job with `sacct`; read only its exit state and the stage and candidate it chose.
+
+4b. **Noisy samples under run `20261101-01`**: step 4 as written, with these differences.
+   - **Inputs:** the truth files `$PZDC_OUTPUT/data/mocks/20261031-03/<name>_truth.hdf5`, checked against `sample.json`'s sha256, and the maps in `20261031-03/maps/`, checked against the manifest.
+   - **Noise:** the chosen G-candidate, with `extendedType="gaap"`, the truth file's `major` and `minor`, `theta` = the seeing map at the pixel, airmass and dust as the candidate says, `sigLim` as identified, and NaN non-detections.
+   - **Pixels:** after stage 1 or 3, as in step 4 (drawn from the test objects' pixels of that depth). After stage 2, drawn uniformly with replacement from that depth's `matched_pixels`, with the same seed derivation.
+   - **Outputs** go into `$PZDC_OUTPUT/data/mocks/20261101-01/`. The record is `records.write_record("mocks", "20261101-01", ...)`. Its inputs include the `20261031-03` truth files and maps, and its `extra` names the chosen candidate, the stage, `extendedType="gaap"` and `sigLim`.
+   - **Check:** `noise.py check --run 20261101-01`, as in step 4. The closure test uses GAaP with each object's `major` and `minor` at its own pixel.
+   - **Launcher:** `scripts/mocks/noise.sh` runs `"${PYTHON}" -s -P -m pipeline.mocks.noise apply --run 20261101-01`.
+
+- **Acceptance.** These replace section 6's `identify` and `noise check` lines; the other lines of section 6 stand.
+  - `"$PYTHON" -s -P -m pipeline.mocks.noise identify --run 20261101-01` ran once in step 3b, through Slurm, and exited 0. Report its exit code and the stage it reached.
+  - `"$PYTHON" -s -P -m pipeline.mocks.noise check --run 20261101-01` prints `noise check OK: 4 samples`.
+  - `"$PYTHON" -s -P -m pipeline.mocks.catalogs check --run 20261031-03` still prints `sample check OK: 2 catalogues`.
+- **Outputs and compute** (additions to section 7):
+  - **Outputs:** the run folder `$PZDC_OUTPUT/data/mocks/20261101-01/` and its record `$PZDC_OUTPUT/records/mocks/20261101-01/record.json`. No record is written for `20261031-03`.
+  - **Compute:** at most two identification jobs and two noise jobs of 8 CPUs, 14 GB and 2 h each, that is 0.25 node-hours on top of what steps 1–3 used.
+- **Rules and stops.** Section 8's fixed-choice rule now also covers step 3b's candidates, thresholds and stages: never change them after any value is computed. Never write into `20261031-03`. Stop in any of these cases:
+  - `identify` chooses no candidate at any stage (after its report is written);
+  - a map or truth file differs from its recorded sha256;
+  - the closure test fails.
+
 ## 6. Acceptance
 
 Each line is a command and its expected result; each starts with `cd /pscratch/sd/y/yhzhang/DESC-PZDC/cards/c07_mocks && . ./ENV.sh && `.
