@@ -5,7 +5,8 @@ Updated 1 November 2026.
 ## Done
 
 - Phase S (set-up) on NERSC Perlmutter: the fork, the worktrees `development`, `submission` and `evaluation`, v1 archived on CFS, RAILConda built, validated and locked (`documents/COMPUTING.md`), the skeleton.
-- c01 (data layer), c02 (shipped runtime and gates), c03 (the R0 entry `som_augmentation`, version `20261031-01`: tarball on CFS, three entry files uncommitted in `submission/`), c05 (32 x 32 SOMs, R1, the R0 against R1 comparison) and c06 (100 x 100 SOMs with 1,000 groups, R0 against R1 again under the organisers' point metrics, run ids `20261031-02`): merged. Their verdicts are in the records on CFS.
+- c01 (data layer), c02 (shipped runtime and gates), c03 (the R0 entry `som_augmentation`, version `20261031-01`: tarball on CFS, three entry files uncommitted in `submission/`), c05 and c06 (the SOM-resampling recipe then called R1, at 32 x 32 and at 100 x 100 with 1,000 groups): merged. Their verdicts are in the records on CFS.
+- The SOM-resampling recipe is retired (the user's decision, 1 November 2026). Its code is kept at the tag `archive/r1-resampling` and its runs stay in place, listed in `documents/archive/r1_resampling.md` and `$PZDC_OUTPUT/archive/r1_resampling/INDEX.json`. c06's SOMs (run `20261031-02`) stay active as the units of the augmentation.
 
 ## In progress
 
@@ -15,10 +16,11 @@ Updated 1 November 2026.
 ## Next
 
 - c08 (to write): the Last Journey Diffsky mock `sdss_feniks_hizels_261013_10_14_2026` (`/global/cfs/cdirs/hacc/OpenCosmo/LastJourney/synthetic_galaxies/`), read with opencosmo, with c07's noise, under a new run id.
-- c09_augment (card committed, worktree ready): R2 fills the SOM groups without a training object, R3 those without a spectroscopic label, with c07's noisy mocks resampled to the test occupancy; the training rows are not resampled. Compared with R0 on the validation fold and in a cross-mock test (run id `20261101-02`). Its runs start once c07's noisy mocks exist.
+- c09_augment (card committed, worktree ready): first removes the retired recipe's code; then adds the augmentation recipes R1 (mocks in the SOM groups without a training object) and R2 (mocks in the groups without a spectroscopic label), with c07's noisy mocks resampled to the test occupancy and no resampling of the training rows. Compared with R0 on the validation fold and in a cross-mock test (run id `20261101-02`). Its runs start once c07's noisy mocks exist.
 
 ## Open
 
+- Recipe names in records: up to run `20261031-02`, "R1" is the retired SOM resampling; from run `20261101-02` on, R1 and R2 are the augmentation recipes.
 - AGENTS.md does not yet state two exceptions that the user approved: the c04 clean room, and the opencosmo environment `/pscratch/sd/y/yhzhang/DESC-PZDC/work/opencosmo_env` (opencosmo and hdf5plugin, only for reading Last Journey mocks).
 - On the shared queue, 8 CPUs take at most 14 GB and 4 CPUs 7 GB; more memory raises the CPU count.
 - Tests and checks run with the `ENV.sh` of the checkout they test: `PZDC_CODE` decides which `pipeline` is imported.
