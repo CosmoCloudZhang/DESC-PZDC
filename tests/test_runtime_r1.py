@@ -104,6 +104,48 @@ def _som(catalog: dict[str, np.ndarray]) -> dict:
     }
 
 
+def _r1_digest() -> dict[str, str]:
+    """Hash ungrouped R1 predictions, portable boosters and diagnostics."""
+    train = _catalog(2000, 101)
+    train["redshift"] = np.random.default_rng(102).uniform(0.05, 2.3, 2000)
+    test = _catalog(500, 103)
+    model = runtime.train(
+        train, test, task=1, recipe="R1", seed=20261031, som=_som(train)
+    )
+    pdfs, zmode, object_id = runtime.estimate(model, test)
+    result = {
+        name: hashlib.sha256(np.asarray(value, dtype=dtype).tobytes("C")).hexdigest()
+        for name, value, dtype in (
+            ("pdfs", pdfs, "<f8"),
+            ("zmode", zmode, "<f8"),
+            ("object_id", object_id, "<i8"),
+        )
+    }
+    result["boosters"] = hashlib.sha256(b"".join(model["fzb"]["boosters"])).hexdigest()
+    result["r1"] = hashlib.sha256(repr(model["r1"]).encode("ascii")).hexdigest()
+    return result
+
+
+R1_DIGEST = {
+    "pdfs":
+        "830dadff712a0504254f80d80e161d78a5b1ac610d94fce535e7c812479515d2",
+    "zmode":
+        "f80b4dfbdb623b03fa9aa6c50e80d076ca9ad7af795705449470899990e71952",
+    "object_id":
+        "0c3fc3e2e8b0514136a044efedc6d6aa32df05e1f58c8cca9cc665e1521f4c8c",
+    "boosters":
+        "a8c4222696d9e5c2c718cdc0b0dff13fd3cabe24b0c0e4da49e1b1a969a49e7b",
+    "r1":
+        "f0d67e05808c61b0587f0ad2d5e9b8588b98e546daf4777ecd683305c97eb6c6",
+}
+
+
+def test_r1_ungrouped_unchanged(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Preserve the pinned ungrouped R1 outputs before adding grouping."""
+    monkeypatch.setenv("LOKY_MAX_CPU_COUNT", "4")
+    assert _r1_digest() == R1_DIGEST
+
+
 def test_som_assign() -> None:
     """Assignment preserves first ties, chunk boundaries and finite checks."""
     rng = np.random.default_rng(111)
@@ -256,3 +298,136 @@ def test_r1_training_and_portability(
     assert all(module.split(".")[0] not in {
         "pipeline", "tests", "flexcode", "sklearn", "xgboost"
     } for module, _ in globals_seen)
+
+
+def _with_group(som: dict, group: np.ndarray, n_groups: int) -> dict:
+    """Attach canonical grouping metadata without changing the supplied map."""
+    group = np.asarray(group)
+    return dict(
+        som, group=group, n_groups=n_groups,
+        group_sha256=hashlib.sha256(group.astype("<i8").tobytes("C")).hexdigest(),
+    )
+
+
+def test_r1_identity_grouping(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Identity units preserve part diagnostics, boosters and predicted PDFs."""
+    monkeypatch.setenv("LOKY_MAX_CPU_COUNT", "4")
+    train = _catalog(2000, 101)
+    train["redshift"] = np.random.default_rng(102).uniform(0.05, 2.3, 2000)
+    test = _catalog(500, 103)
+    som = _som(train)
+    grouped = _with_group(som, np.arange(16, dtype=np.int64), 16)
+    ungrouped_model = runtime.train(
+        train, test, 1, recipe="R1", seed=20261031, som=som
+    )
+    grouped_model = runtime.train(
+        train, test, 1, recipe="R1", seed=20261031, som=grouped
+    )
+    assert grouped_model["r1"]["units"] == "groups"
+    assert grouped_model["r1"]["n_units"] == 16
+    for part in ("fit", "tune"):
+        assert grouped_model["r1"][part] == ungrouped_model["r1"][part]
+    digests = []
+    for model in (ungrouped_model, grouped_model):
+        pdfs = runtime.estimate(model, test)[0]
+        digests.append({
+            "boosters": hashlib.sha256(b"".join(model["fzb"]["boosters"])).hexdigest(),
+            "pdfs": hashlib.sha256(
+                np.asarray(pdfs, dtype="<f8").tobytes("C")
+            ).hexdigest(),
+        })
+    assert digests[0] == digests[1]
+    assert digests[0] == {name: R1_DIGEST[name] for name in ("boosters", "pdfs")}
+
+
+def test_r1_coarse_group_occupancy(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Target occupancy and unsupported-unit diagnostics use coarse groups."""
+    test = _catalog(500, 141)
+    group = np.repeat(np.arange(3, dtype=np.int32), [6, 5, 5])
+    som = runtime._validate_som(_with_group(_som(test), group, 3), "10yr")
+    assert som["group"].dtype == np.int64
+    test_cell = runtime.som_assign(
+        som["codebook"], runtime.features(test, "10yr")[0]
+    )[0]
+    expected_q = np.bincount(group[test_cell], minlength=3) / len(test_cell)
+    matrix = np.repeat(som["codebook"][[0, 1]], 6, axis=0)
+    subset = {"redshift": np.linspace(0.1, 0.8, len(matrix))}
+    fit = np.arange(8)
+    tune = np.arange(8, 12)
+    captured = []
+    original = runtime.r1_multiplicity
+    
+    def capture(
+        q: np.ndarray, unit: np.ndarray, source: np.ndarray, size: int, seed: int,
+    ) -> tuple:
+        captured.append((q.copy(), unit.copy()))
+        return original(q, unit, source, size, seed)
+    
+    monkeypatch.setattr(runtime, "r1_multiplicity", capture)
+    _, _, diagnostics = runtime._r1_samples(
+        som, matrix, subset, test, "10yr", fit, tune, 20261031
+    )
+    assert diagnostics["units"] == "groups" and diagnostics["n_units"] == 3
+    assert len(captured) == 2
+    for part, (q, unit) in zip(("fit", "tune"), captured, strict=True):
+        np.testing.assert_array_equal(q, expected_q)
+        np.testing.assert_array_equal(unit, np.zeros(len(unit), dtype=np.int64))
+        assert diagnostics[part]["unsupported_cells"] == 2
+        assert diagnostics[part]["unsupported_mass"] == pytest.approx(
+            expected_q[1:].sum()
+        )
+
+
+def test_r1_group_validation(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Malformed group arrays or orphan grouping metadata fail before training."""
+    monkeypatch.setenv("LOKY_MAX_CPU_COUNT", "4")
+    test = _catalog(500, 142)
+    base = _som(test)
+    group = np.repeat(np.arange(3, dtype=np.int64), [6, 5, 5])
+    som = _with_group(base, group, 3)
+    outside = group.copy()
+    outside[-1] = 3
+    negative = group.copy()
+    negative[0] = -1
+    invalid = [
+        dict(som, group=group.reshape(4, 4)),
+        dict(som, group=group.astype(np.float64)),
+        dict(som, group=outside),
+        dict(som, group=negative),
+        dict(som, n_groups=4),
+        dict(som, group_sha256="wrong"),
+        dict(som, n_groups=True),
+        dict(som, n_groups=0),
+        dict(som, n_groups=17),
+        dict(som, n_groups=np.int64(3)),
+        {name: value for name, value in som.items() if name != "n_groups"},
+        dict(base, n_groups=3),
+        dict(base, group_sha256=som["group_sha256"]),
+    ]
+    for malformed in invalid:
+        with pytest.raises(ValueError):
+            runtime.train({}, test, 1, recipe="R1", som=malformed)
+
+
+def test_r1_grouped_model_round_trip(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path,
+) -> None:
+    """A trained grouped model retains its map and predictions after loading."""
+    monkeypatch.setenv("LOKY_MAX_CPU_COUNT", "4")
+    train = _catalog(2000, 143)
+    train["redshift"] = np.random.default_rng(144).uniform(0.05, 2.3, 2000)
+    test = _catalog(500, 145)
+    group = np.repeat(np.arange(3, dtype=np.int32), [6, 5, 5])
+    som = _with_group(_som(train), group, 3)
+    model = runtime.train(train, test, 1, recipe="R1", seed=20261031, som=som)
+    destination = tmp_path / "grouped.pkl"
+    runtime.save_model(destination, model)
+    restored = runtime.load_model(destination)
+    np.testing.assert_array_equal(restored["som"]["group"], group)
+    assert restored["som"]["group"].dtype == np.int64
+    assert restored["som"]["group_sha256"] == som["group_sha256"]
+    assert restored["r1"] == model["r1"]
+    for actual, expected in zip(
+        runtime.estimate(restored, test), runtime.estimate(model, test), strict=True,
+    ):
+        np.testing.assert_array_equal(actual, expected)

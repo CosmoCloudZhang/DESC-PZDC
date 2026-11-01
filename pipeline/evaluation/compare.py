@@ -1,6 +1,7 @@
 """Validation-only R0/R1 fits, paired bootstrap and immutable comparison records."""
 
 import argparse
+import copy
 import hashlib
 import json
 import os
@@ -28,6 +29,32 @@ N_BOOTSTRAP = 1000
 INTERVAL = (2.5, 97.5)
 WEIGHTINGS = ("weighted", "unweighted")
 METRICS = ("outlier", "biweight", "pit_ks")
+RULES: dict[str, dict] = {
+    "20261031-01": {
+        "recipes": ["R0", "R1"], "n_seeds": 3, "outlier_threshold": 0.2,
+        "clip_sigma": 3.0, "biweight_c": 9.0, "n_bootstrap": 1000,
+        "interval": [2.5, 97.5], "r1_cap": 5, "r1_manyband_weight": 0.5,
+        "weightings": ["weighted", "unweighted"],
+        "metrics": ["outlier", "biweight", "pit_ks"],
+        "task_set_aggregation": "mean over its scenarios",
+        "promotion": "at least two improve and none worsens; weighted only",
+    },
+    "20261031-02": {
+        "recipes": ["R0", "R1"], "n_seeds": 3, "clip_sigma": 3.0,
+        "biweight_location_c": 6.0, "biweight_scale_c": 9.0,
+        "abs_outlier_threshold": 0.2, "n_bootstrap": 1000,
+        "interval": [2.5, 97.5], "r1_cap": 5, "r1_manyband_weight": 0.5,
+        "som_rows": 100, "som_columns": 100, "som_groups": 1000,
+        "som_units": "groups", "weightings": ["weighted", "unweighted"],
+        "metrics": ["abs_bias", "scatter", "abs_outlier", "pit_ks"],
+        "secondary_metrics": ["outlier_3sigma", "pit_cvm"],
+        "task_set_aggregation": "mean over its scenarios",
+        "promotion": (
+            "at least two of four primary metrics improve and none worsens; "
+            "weighted only"
+        ),
+    },
+}
 EXPECTED = {
     "taskset_1_cardinal_1yr": {
         "n_fold0": 63603,
@@ -396,6 +423,88 @@ def metric_values(e: np.ndarray, pit: np.ndarray, w: np.ndarray) -> np.ndarray:
     ], dtype=np.float64)
 
 
+def biweight_location(
+    x: np.ndarray, w: np.ndarray, c: float = 6.0,
+) -> float:
+    """Compute the replication-consistent weighted biweight location.
+
+    Arguments
+    ---------
+    x, w
+        Sample values and non-negative weights, ignoring zero-weight rows.
+    c
+        Fixed biweight location tuning constant.
+
+    Returns
+    -------
+    float
+        Biweight location, or the weighted median for zero absolute deviation.
+    """
+    x, w = _positive(x, w)
+    centre = weighted_median(x, w)
+    mad = weighted_median(np.abs(x - centre), w)
+    if mad == 0:
+        return centre
+    u = (x - centre) / (c * mad)
+    inside = np.abs(u) < 1
+    kernel = (1 - u[inside] ** 2) ** 2
+    return float(
+        centre + np.sum(w[inside] * (x[inside] - centre) * kernel)
+        / np.sum(w[inside] * kernel)
+    )
+
+
+def pit_cvm(pit: np.ndarray, w: np.ndarray) -> float:
+    """Integrate the weighted empirical PIT CDF against uniformity.
+
+    Arguments
+    ---------
+    pit, w
+        PIT values and non-negative replication weights, ignoring zero weights.
+
+    Returns
+    -------
+    float
+        Total mass times the integrated squared CDF difference.
+    """
+    pit, w = _positive(pit, w)
+    order = np.argsort(pit, kind="stable")
+    total = np.sum(w)
+    x = np.concatenate(([0.0], pit[order], [1.0]))
+    cumulative = np.concatenate(([0.0], np.cumsum(w[order]) / total))
+    return float(total * np.sum(
+        ((x[1:] - cumulative) ** 3 - (x[:-1] - cumulative) ** 3) / 3
+    ))
+
+
+def metric_values_v2(
+    e: np.ndarray, pit: np.ndarray, w: np.ndarray,
+) -> np.ndarray:
+    """Evaluate the four primary and two secondary organisers' metrics.
+
+    Arguments
+    ---------
+    e, pit, w
+        Normalised errors, PIT values and common non-negative weights.
+
+    Returns
+    -------
+    ndarray
+        Six values in the grouped run's fixed primary-then-secondary order.
+    """
+    e = np.asarray(e, dtype=np.float64)
+    w = np.asarray(w, dtype=np.float64)
+    keep = sigma_clip(e, w)
+    scatter = biweight_scale(e[keep], w[keep])
+    positive_e, positive_w = _positive(e, w)
+    return np.asarray([
+        abs(biweight_location(e[keep], w[keep])), scatter,
+        outlier_rate(e, w), pit_ks(pit, w),
+        np.sum(positive_w[np.abs(positive_e) > 3 * scatter]) / np.sum(positive_w),
+        pit_cvm(pit, w),
+    ], dtype=np.float64)
+
+
 def bootstrap_counts(n: int, seed: int, n_bootstrap: int) -> np.ndarray:
     """Draw the fixed paired-bootstrap object counts.
 
@@ -422,21 +531,25 @@ def bootstrap_counts(n: int, seed: int, n_bootstrap: int) -> np.ndarray:
     ]).astype(np.int64, copy=False)
 
 
-def promotion(improve: list[bool], worsen: list[bool]) -> bool:
-    """Apply the fixed three-metric promotion truth rule.
+def promotion(
+    improve: list[bool], worsen: list[bool], n_primary: int = 3,
+) -> bool:
+    """Apply the fixed promotion truth rule to primary metrics only.
 
     Arguments
     ---------
     improve, worsen
-        Three interval-based improvement and worsening flags.
+        Interval-based improvement and worsening flags for primary metrics.
+    n_primary
+        Number of primary metrics required by the comparison rule.
 
     Returns
     -------
     bool
         Whether at least two improve and none worsens.
     """
-    if len(improve) != 3 or len(worsen) != 3:
-        raise ValueError("promotion requires three metric flags")
+    if len(improve) != n_primary or len(worsen) != n_primary:
+        raise ValueError("promotion requires exactly the primary metric flags")
     return bool(sum(improve) >= 2 and not any(worsen))
 
 
@@ -478,7 +591,7 @@ def _rows_sha256(rows: np.ndarray) -> str:
 def fit_scenario(
     train: dict[str, np.ndarray], test: dict[str, np.ndarray], fold: np.ndarray,
     validation_input: Path, validation_truth: Path, som: dict, task: int,
-    seeds: list[int], destination: Path,
+    seeds: list[int], destination: Path, *, group: np.ndarray | None = None,
 ) -> dict:
     """Fit both recipes using only fold zero and write validation estimates.
 
@@ -494,6 +607,8 @@ def fit_scenario(
         Task set and every pre-registered model seed to run.
     destination
         New per-scenario fit directory.
+    group
+        Optional canonical cell-group array for grouped R1 resampling.
 
     Returns
     -------
@@ -522,7 +637,7 @@ def fit_scenario(
     fold = np.asarray(fold)
     train0 = {name: column[fold == 0] for name, column in train.items()}
     training_hash = _rows_sha256(np.flatnonzero(fold == 0))
-    portable = som_module.runtime_som(som)
+    portable = som_module.runtime_som(som, group=group)
     simulation = runtime.infer_simulation(train0)
     _, labelled = runtime.labels(
         train0, runtime.LABEL_POLICY[task], runtime.REDSHIFT_MAX.get(simulation, 3.0)
@@ -557,6 +672,11 @@ def fit_scenario(
             if recipe == "R0":
                 paired_rows[k] = (accounting["n_fit"], accounting["n_tune"])
             else:
+                if group is not None and (
+                    model["r1"].get("units") != "groups"
+                    or model["r1"].get("n_units") != portable["n_groups"]
+                ):
+                    raise RuntimeError("R1 grouped units differ from its map")
                 if paired_rows[k] != (accounting["n_fit"], accounting["n_tune"]):
                     raise RuntimeError("paired inner split counts differ")
                 for part in ("fit", "tune"):
@@ -609,35 +729,56 @@ def fit_scenario(
     return summary
 
 
-def _rule(n_bootstrap: int = N_BOOTSTRAP) -> dict:
-    """Return the fixed science constants recorded with every comparison."""
-    return {
-        "recipes": list(RECIPES), "n_seeds": N_SEEDS,
-        "outlier_threshold": OUTLIER_THRESHOLD, "clip_sigma": CLIP_SIGMA,
-        "biweight_c": BIWEIGHT_C, "n_bootstrap": n_bootstrap,
-        "interval": list(INTERVAL), "r1_cap": runtime.R1_CAP,
-        "r1_manyband_weight": runtime.R1_MANYBAND_WEIGHT,
-        "weightings": list(WEIGHTINGS), "metrics": list(METRICS),
-        "task_set_aggregation": "mean over its scenarios",
-        "promotion": "at least two improve and none worsens; weighted only",
-    }
+def _rule(run: str, n_bootstrap: int = N_BOOTSTRAP) -> dict:
+    """Copy one pre-registered rule without sharing mutable registry values.
+
+    Arguments
+    ---------
+    run
+        Listed comparison run identifier.
+    n_bootstrap
+        Fixed production count, or a synthetic test's smaller replicate count.
+
+    Returns
+    -------
+    dict
+        Independent rule dictionary with the requested replicate count.
+
+    Raises
+    ------
+    ValueError
+        If the run has no pre-registered rule.
+    """
+    if run not in RULES:
+        raise ValueError("unknown comparison run")
+    rule = copy.deepcopy(RULES[run])
+    rule["n_bootstrap"] = n_bootstrap
+    return rule
 
 
-def _table(delta: np.ndarray, replicates: np.ndarray, used: bool) -> dict:
-    """Summarise three differences using the fixed percentile intervals."""
-    lower, upper = np.percentile(replicates, INTERVAL, axis=0)
+def _table(
+    delta: np.ndarray, replicates: np.ndarray, used: bool, rule: dict,
+) -> dict:
+    """Summarise all intervals while promoting from primary metrics only."""
+    names = rule["metrics"] + rule.get("secondary_metrics", [])
+    n_primary = len(rule["metrics"])
+    lower, upper = np.percentile(replicates, rule["interval"], axis=0)
     improve = upper < 0
     worsen = lower > 0
+    metrics = {}
+    for index, name in enumerate(names):
+        metrics[name] = {
+            "delta": float(delta[index]), "lower": float(lower[index]),
+            "upper": float(upper[index]), "improve": bool(improve[index]),
+            "worsen": bool(worsen[index]),
+        }
+        if index >= n_primary:
+            metrics[name]["primary"] = False
     return {
-        "metrics": {
-            name: {
-                "delta": float(delta[index]), "lower": float(lower[index]),
-                "upper": float(upper[index]), "improve": bool(improve[index]),
-                "worsen": bool(worsen[index]),
-            }
-            for index, name in enumerate(METRICS)
-        },
-        "promote": promotion(improve.tolist(), worsen.tolist()),
+        "metrics": metrics,
+        "promote": promotion(
+            improve[:n_primary].tolist(), worsen[:n_primary].tolist(), n_primary,
+        ),
         "used_for_promotion": used,
         "note": "primary" if used else "not used for promotion",
     }
@@ -645,7 +786,7 @@ def _table(delta: np.ndarray, replicates: np.ndarray, used: bool) -> dict:
 
 def verdict_from(
     fits_root: Path, weights_inputs: dict[str, dict[str, Path]], destination: Path,
-    n_bootstrap: int = N_BOOTSTRAP,
+    n_bootstrap: int = N_BOOTSTRAP, *, run: str = "20261031-01",
 ) -> dict:
     """Write paired-bootstrap metrics and the fixed task-set decision tables.
 
@@ -659,6 +800,8 @@ def verdict_from(
         Comparison directory containing no prior weighting or verdict outputs.
     n_bootstrap
         Fixed replicate count, or a test's smaller synthetic count.
+    run
+        Comparison rule identifier, defaulting to c05 for existing callers.
 
     Returns
     -------
@@ -672,6 +815,10 @@ def verdict_from(
     RuntimeError
         If a fit's stored validation objects or seeds are inconsistent.
     """
+    rule = _rule(run, n_bootstrap)
+    names = rule["metrics"] + rule.get("secondary_metrics", [])
+    grouped = rule.get("som_units") == "groups"
+    evaluate = metric_values_v2 if grouped else metric_values
     fits_root = Path(fits_root)
     destination = Path(destination)
     targets = [destination / name for name in (
@@ -684,7 +831,7 @@ def verdict_from(
     targets[1].mkdir(exist_ok=False)
     metric_output = {
         "recipes": list(RECIPES), "weightings": list(WEIGHTINGS),
-        "metrics": list(METRICS), "scenarios": {},
+        "metrics": list(names), "scenarios": {},
     }
     scenario_output = {}
     differences = {}
@@ -704,21 +851,29 @@ def verdict_from(
             or not np.array_equal(valid["object_id"], truth_catalog["object_id"])
         ):
             raise RuntimeError("validation input and truth differ")
-        som, _ = som_module.load(inputs["som"])
-        codebook = som_module.runtime_som(som)["codebook"]
-        n_cells = som["rows"] * som["columns"]
+        som, arrays = som_module.load(inputs["som"])
+        group = arrays["group"] if grouped else None
+        portable = som_module.runtime_som(som, group=group)
+        if grouped:
+            portable = runtime._validate_som(portable, scenario.depth)
+        codebook = portable["codebook"]
+        n_units = portable["n_groups"] if grouped else som["rows"] * som["columns"]
         test_cell = runtime.som_assign(
             codebook, runtime.features(test, scenario.depth)[0]
         )[0]
         valid_cell = runtime.som_assign(
             codebook, runtime.features(valid, scenario.depth)[0]
         )[0]
-        q = runtime.target_fraction(test_cell, n_cells)
-        p_valid = np.bincount(valid_cell, minlength=n_cells) / len(valid_cell)
-        weight, info = reweight.importance_weights(q, valid_cell)
+        test_unit = group[test_cell] if grouped else test_cell
+        valid_unit = group[valid_cell] if grouped else valid_cell
+        q = runtime.target_fraction(test_unit, n_units)
+        p_valid = np.bincount(valid_unit, minlength=n_units) / len(valid_unit)
+        weight, info = reweight.importance_weights(q, valid_unit)
+        unit_arrays = {"valid_unit": valid_unit} if grouped else {}
         _save_npz(
             targets[0] / f"{key}.npz", q=q, valid_cell=valid_cell,
             p_valid=p_valid, weight=weight, info=np.array(json.dumps(info)),
+            **unit_arrays,
         )
         summary = json.loads((fits_root / key / "summary.json").read_text())
         r0 = sorted(
@@ -735,8 +890,10 @@ def verdict_from(
             len(z), derive_seed("bootstrap", scenario.task, scenario.simulation,
                                 scenario.depth), n_bootstrap,
         )
-        point = np.empty((2, len(seeds), 2, 3), dtype=np.float64)
-        bootstrap = np.empty((n_bootstrap, 2, len(seeds), 2, 3), dtype=np.float64)
+        point = np.empty((2, len(seeds), 2, len(names)), dtype=np.float64)
+        bootstrap = np.empty(
+            (n_bootstrap, 2, len(seeds), 2, len(names)), dtype=np.float64,
+        )
         for recipe_index, recipe in enumerate(RECIPES):
             for k, seed in enumerate(seeds):
                 if rows[(recipe, k)]["seed"] != seed:
@@ -750,11 +907,11 @@ def verdict_from(
                     raise RuntimeError("fit object order differs from validation")
                 error = (zmode - z) / (1 + z)
                 for weighting_index, base in enumerate((weight, np.ones(len(z)))):
-                    point[recipe_index, k, weighting_index] = metric_values(
+                    point[recipe_index, k, weighting_index] = evaluate(
                         error, pit, base
                     )
                     for b, count in enumerate(counts):
-                        bootstrap[b, recipe_index, k, weighting_index] = metric_values(
+                        bootstrap[b, recipe_index, k, weighting_index] = evaluate(
                             error, pit, base * count
                         )
         delta = np.mean(point[1] - point[0], axis=0)
@@ -766,7 +923,7 @@ def verdict_from(
             ), dtype=np.int64),
             counts_sha256=np.array(_rows_sha256(counts)),
             seeds=np.asarray(seeds, dtype=np.int64), recipes=np.asarray(RECIPES),
-            weightings=np.asarray(WEIGHTINGS), metrics=np.asarray(METRICS),
+            weightings=np.asarray(WEIGHTINGS), metrics=np.asarray(names),
         )
         del counts
         r1 = [rows[("R1", k)]["r1"] for k in range(len(seeds))]
@@ -774,7 +931,7 @@ def verdict_from(
             "seeds": seeds, "values": point.tolist(), "validation": info, "r1": r1,
         }
         scenario_output[key] = {
-            name: _table(delta[index], delta_bootstrap[:, index], index == 0)
+            name: _table(delta[index], delta_bootstrap[:, index], index == 0, rule)
             for index, name in enumerate(WEIGHTINGS)
         }
         scenario_output[key].update({"validation": info, "r1": r1})
@@ -786,20 +943,25 @@ def verdict_from(
         delta = np.mean([differences[key] for key in keys], axis=0)
         replicate = np.mean([bootstrap_differences[key] for key in keys], axis=0)
         task_sets[str(task)] = {
-            name: _table(delta[index], replicate[:, index], index == 0)
+            name: _table(delta[index], replicate[:, index], index == 0, rule)
             for index, name in enumerate(WEIGHTINGS)
         }
         task_sets[str(task)]["promote"] = task_sets[str(task)]["weighted"]["promote"]
         task_sets[str(task)]["scenarios"] = keys
+        if grouped:
+            task_sets[str(task)]["coverage"] = float(np.mean([
+                1 - scenario_output[key]["validation"]["unsupported_mass"]
+                for key in keys
+            ]))
     _write_json(targets[2], metric_output)
     _write_json(targets[3], {
-        "rule": _rule(n_bootstrap), "task_sets": task_sets,
+        "rule": rule, "task_sets": task_sets,
         "scenarios": scenario_output,
     })
     return task_sets
 
 
-def _fit_failures(folder: Path, expected: dict) -> list[str]:
+def _fit_failures(folder: Path, expected: dict, rule: dict) -> list[str]:
     """Check every observable per-fit gate against fixed or synthetic counts."""
     import qp
     
@@ -863,6 +1025,12 @@ def _fit_failures(folder: Path, expected: dict) -> list[str]:
                     failures.append("paired inner split counts")
                 if row["r1"]["cap"] != 5 or row["r1"]["lambda"] != 0.5:
                     failures.append("R1 fixed policy")
+                if rule.get("som_units") == "groups" and (
+                    row["r1"].get("units") != "groups"
+                    or row["r1"].get("n_units")
+                    != expected.get("n_units", rule["som_groups"])
+                ):
+                    failures.append("R1 grouped units")
                 for part in ("fit", "tune"):
                     diag = row["r1"][part]
                     size = row[f"n_rows_{part}"]
@@ -915,7 +1083,9 @@ def _fit_failures(folder: Path, expected: dict) -> list[str]:
     return failures
 
 
-def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
+def check_files(
+    root: Path, expected: dict[str, dict], *, run: str = "20261031-01",
+) -> list[str]:
     """Check all observable comparison products against explicit expected counts.
 
     Arguments
@@ -923,7 +1093,10 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
     root
         Comparison directory containing fits, weights, bootstrap and JSON tables.
     expected
-        Per-scenario fixed or synthetic counts, seeds, row hash and validation paths.
+        Per-scenario counts, seeds, row hash and paths; synthetic grouped tests
+        also supply their explicit n_units instead of the production count.
+    run
+        Comparison rule identifier, defaulting to c05 for existing callers.
 
     Returns
     -------
@@ -933,13 +1106,17 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
     root = Path(root)
     failures = []
     try:
+        rule = _rule(run)
+        names = rule["metrics"] + rule.get("secondary_metrics", [])
+        grouped = rule.get("som_units") == "groups"
+        evaluate = metric_values_v2 if grouped else metric_values
         if {path.name for path in (root / "fits").iterdir()} != set(expected):
             failures.append("comparison scenario fit set")
         commits = set()
         for key, counts in expected.items():
             try:
                 failures.extend(f"{key}: {item}" for item in _fit_failures(
-                    root / "fits" / key, counts
+                    root / "fits" / key, counts, rule
                 ))
                 summary = json.loads((root / "fits" / key / "summary.json").read_text())
                 commits.add(summary["git"])
@@ -952,7 +1129,7 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
         if (
             metrics["recipes"] != list(RECIPES)
             or metrics["weightings"] != list(WEIGHTINGS)
-            or metrics["metrics"] != list(METRICS)
+            or metrics["metrics"] != list(names)
             or set(metrics["scenarios"]) != set(expected)
             or set(verdict["scenarios"]) != set(expected)
             or {path.name for path in (root / "weights").iterdir()}
@@ -967,13 +1144,24 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
             try:
                 with np.load(root / "weights" / f"{key}.npz",
                              allow_pickle=False) as file:
-                    if set(file.files) != {
+                    required_arrays = {
                         "q", "valid_cell", "p_valid", "weight", "info"
-                    }:
+                    }
+                    if grouped:
+                        required_arrays.add("valid_unit")
+                    if set(file.files) != required_arrays:
                         failures.append(f"{key}: weight array keys")
                     q, cell = file["q"], file["valid_cell"]
+                    unit = file["valid_unit"] if grouped else cell
                     p_valid, weight = file["p_valid"], file["weight"]
                     info = json.loads(str(file["info"]))
+                if grouped and (
+                    len(q) != counts.get("n_units", rule["som_groups"])
+                    or unit.shape != (counts["n_valid"],)
+                    or not np.issubdtype(unit.dtype, np.integer)
+                    or np.any(unit < 0) or np.any(unit >= len(q))
+                ):
+                    failures.append(f"{key}: group unit count or assignments")
                 if (
                     q.ndim != 1 or not len(q) or p_valid.shape != q.shape
                     or cell.shape != (counts["n_valid"],)
@@ -983,11 +1171,11 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
                     or not np.isfinite(weight).all() or np.any(weight < 0)
                     or not np.isclose(weight.mean(), 1.0)
                     or not np.array_equal(p_valid, np.bincount(
-                        cell, minlength=len(q)
-                    ) / len(cell))
+                        unit, minlength=len(q)
+                    ) / len(unit))
                 ):
                     failures.append(f"{key}: weight shape, support or normalisation")
-                generated_weight, generated_info = reweight.importance_weights(q, cell)
+                generated_weight, generated_info = reweight.importance_weights(q, unit)
                 if (
                     not np.array_equal(weight, generated_weight)
                     or info != generated_info
@@ -997,7 +1185,7 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
                     metrics["scenarios"][key]["values"], dtype=np.float64
                 )
                 if (
-                    point.shape != (2, len(counts["seeds"]), 2, 3)
+                    point.shape != (2, len(counts["seeds"]), 2, len(names))
                     or not np.isfinite(point).all()
                     or metrics["scenarios"][key]["seeds"] != counts["seeds"]
                     or metrics["scenarios"][key]["validation"] != info
@@ -1012,16 +1200,16 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
                     if (
                         tuple(file["recipes"]) != RECIPES
                         or tuple(file["weightings"]) != WEIGHTINGS
-                        or tuple(file["metrics"]) != METRICS
+                        or tuple(file["metrics"]) != tuple(names)
                         or not np.array_equal(file["seeds"], counts["seeds"])
                     ):
                         failures.append(f"{key}: bootstrap axes or seeds")
                 if (
                     bootstrap.shape != (counts["n_bootstrap"], 2,
-                                        len(counts["seeds"]), 2, 3)
+                                        len(counts["seeds"]), 2, len(names))
                     or not np.isfinite(bootstrap).all()
                     or bootstrap_seed != counts["bootstrap_seed"]
-                    or difference.shape != (counts["n_bootstrap"], 2, 3)
+                    or difference.shape != (counts["n_bootstrap"], 2, len(names))
                     or not np.array_equal(
                         difference, np.mean(bootstrap[:, 1] - bootstrap[:, 0], axis=1)
                     )
@@ -1046,32 +1234,41 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
                         )):
                             if not np.allclose(
                                 point[recipe_index, k, weighting_index],
-                                metric_values(error, pit, base), rtol=1e-12, atol=1e-14,
+                                evaluate(error, pit, base), rtol=1e-12, atol=1e-14,
                             ):
                                 failures.append(
                                     f"{key}: point metrics differ from files"
                                 )
                 if "som" in counts and "test" in counts:
-                    trained, _ = som_module.load(Path(counts["som"]))
-                    codebook = som_module.runtime_som(trained)["codebook"]
+                    trained, arrays = som_module.load(Path(counts["som"]))
+                    group = arrays["group"] if grouped else None
+                    portable = som_module.runtime_som(trained, group=group)
                     depth = parse(key).depth
+                    if grouped:
+                        portable = runtime._validate_som(portable, depth)
+                    codebook = portable["codebook"]
                     test = catalog.read_catalog(Path(counts["test"]))
-                    expected_q = runtime.target_fraction(runtime.som_assign(
+                    test_cell = runtime.som_assign(
                         codebook, runtime.features(test, depth)[0]
-                    )[0], len(q))
+                    )[0]
                     expected_cell = runtime.som_assign(
                         codebook, runtime.features(valid, depth)[0]
                     )[0]
+                    test_unit = group[test_cell] if grouped else test_cell
+                    expected_unit = group[expected_cell] if grouped else expected_cell
+                    n_units = portable["n_groups"] if grouped else len(q)
+                    expected_q = runtime.target_fraction(test_unit, n_units)
                     if (
                         not np.array_equal(q, expected_q)
                         or not np.array_equal(cell, expected_cell)
+                        or (grouped and not np.array_equal(unit, expected_unit))
                     ):
-                        failures.append(f"{key}: weight cells differ from inputs")
+                        failures.append(f"{key}: weight units differ from inputs")
                 delta = np.mean(point[1] - point[0], axis=0)
                 for weighting_index, name in enumerate(WEIGHTINGS):
                     if verdict["scenarios"][key][name] != _table(
                         delta[weighting_index], difference[:, weighting_index],
-                        weighting_index == 0,
+                        weighting_index == 0, rule,
                     ):
                         failures.append(f"{key}: scenario interval flags or rule")
                 summary = json.loads((root / "fits" / key / "summary.json").read_text())
@@ -1105,12 +1302,19 @@ def check_files(root: Path, expected: dict[str, dict]) -> list[str]:
             ):
                 failures.append("task-set membership or primary verdict")
             for index, name in enumerate(WEIGHTINGS):
-                if table[name] != _table(delta[index], replicate[:, index], index == 0):
+                if table[name] != _table(
+                    delta[index], replicate[:, index], index == 0, rule,
+                ):
                     failures.append("task-set interval flags or promotion rule")
+            if grouped and table["coverage"] != float(np.mean([
+                1 - metrics["scenarios"][key]["validation"]["unsupported_mass"]
+                for key in keys
+            ])):
+                failures.append("task-set coverage")
         replicate_counts = {item["n_bootstrap"] for item in expected.values()}
         if (
             len(replicate_counts) != 1
-            or verdict["rule"] != _rule(replicate_counts.pop())
+            or verdict["rule"] != _rule(run, replicate_counts.pop())
         ):
             failures.append("comparison rule constants")
     except (OSError, KeyError, TypeError, ValueError, RuntimeError, IndexError):
@@ -1190,6 +1394,13 @@ def prepare(run: str, folds_run: str, evaluation_run: str, som_run: str) -> dict
     record_root = paths.run_folder("records", "comparison", run)
     if root.exists() or record_root.exists():
         raise FileExistsError("comparison run folder already exists")
+    rule = _rule(run)
+    if som_module.settings(som_run) != {
+        "rows": rule.get("som_rows", 32),
+        "columns": rule.get("som_columns", 32),
+        "n_groups": rule.get("som_groups", 0),
+    }:
+        raise RuntimeError("comparison SOM settings differ from its rule")
     git = _clean_git()
     for stage, verify, input_run in (
         ("folds", folds.verify, folds_run),
@@ -1200,7 +1411,7 @@ def prepare(run: str, folds_run: str, evaluation_run: str, som_run: str) -> dict
             raise RuntimeError(f"comparison prerequisite {stage} failed")
     expected = _seed_table()
     plan = {
-        "git": git, "run": run, "rule": _rule(), "folds_run": folds_run,
+        "git": git, "run": run, "rule": rule, "folds_run": folds_run,
         "evaluation_run": evaluation_run, "som_run": som_run, "scenarios": {},
     }
     for scenario in scenarios():
@@ -1236,7 +1447,7 @@ def _load_plan(run: str, require_clean: bool) -> tuple[Path, dict]:
     plan = json.loads((root / "plan.json").read_text())
     expected = _seed_table()
     if (
-        plan["run"] != run or plan["rule"] != _rule()
+        plan["run"] != run or plan["rule"] != _rule(run)
         or not isinstance(plan["git"], str) or not plan["git"]
         or plan["git"].endswith("-dirty")
         or set(plan["scenarios"]) != set(expected)
@@ -1289,6 +1500,8 @@ def _production_expected(plan: dict) -> dict[str, dict]:
             "validation_truth": inputs["validation_truth"],
             "test": inputs["test"], "som": inputs["som"],
         })
+        if plan["rule"].get("som_units") == "groups":
+            counts["n_units"] = plan["rule"]["som_groups"]
     return expected
 
 
@@ -1335,16 +1548,20 @@ def fit(run: str, index: int) -> dict:
         raise RuntimeError("comparison labelled fold-zero count differs")
     if np.any(runtime.duplicate_mask(train0, test)):
         raise RuntimeError("comparison fold-zero rows contain test duplicates")
-    som, _ = som_module.load(Path(item["inputs"]["som"]))
+    som, arrays = som_module.load(Path(item["inputs"]["som"]))
+    grouped = plan["rule"].get("som_units") == "groups"
+    group = arrays["group"] if grouped else None
     summary = fit_scenario(
         train, test, fold, Path(item["inputs"]["validation_input"]),
         Path(item["inputs"]["validation_truth"]), som, scenario.task,
-        item["seeds"], destination,
+        item["seeds"], destination, group=group,
     )
     expected = dict(item, git=plan["git"],
                     validation_input=item["inputs"]["validation_input"],
                     validation_truth=item["inputs"]["validation_truth"])
-    if _fit_failures(destination, expected):
+    if grouped:
+        expected["n_units"] = plan["rule"]["som_groups"]
+    if _fit_failures(destination, expected, plan["rule"]):
         raise RuntimeError("comparison completed fit failed its count or file gate")
     return summary
 
@@ -1378,7 +1595,7 @@ def verdict(run: str) -> dict:
     _verify_plan_inputs(plan)
     expected = _production_expected(plan)
     for key, item in expected.items():
-        if _fit_failures(root / "fits" / key, item):
+        if _fit_failures(root / "fits" / key, item, plan["rule"]):
             raise RuntimeError("comparison requires complete fits from its plan commit")
     weights_inputs = {
         key: {name: Path(item["inputs"][name]) for name in (
@@ -1386,8 +1603,8 @@ def verdict(run: str) -> dict:
         )}
         for key, item in plan["scenarios"].items()
     }
-    task_sets = verdict_from(root / "fits", weights_inputs, root)
-    if check_files(root, expected):
+    task_sets = verdict_from(root / "fits", weights_inputs, root, run=run)
+    if check_files(root, expected, run=run):
         raise RuntimeError("comparison verdict failed its product gate")
     seed_record = {}
     for key, item in plan["scenarios"].items():
@@ -1423,7 +1640,7 @@ def check(run: str) -> list[str]:
         root, plan = _load_plan(run, require_clean=False)
         _verify_plan_inputs(plan)
         expected = _production_expected(plan)
-        failures.extend(check_files(root, expected))
+        failures.extend(check_files(root, expected, run=run))
         if {path.name for path in root.iterdir()} != {
             "plan.json", "fits", "weights", "bootstrap", "metrics.json", "verdict.json"
         }:
@@ -1520,17 +1737,48 @@ def reproduce_r0(staging_run: str, work: Path) -> list[dict]:
     return results
 
 
+def compare_r0(run: str, reference_run: str) -> bool:
+    """Read the two runs' forty-eight R0 estimates and report their pair gates.
+
+    Arguments
+    ---------
+    run, reference_run
+        New and reference comparison identifiers whose fits are read only.
+
+    Returns
+    -------
+    bool
+        Whether every pair agrees within the fixed absolute tolerance.
+    """
+    root = paths.run_folder("data", "comparison", run) / "fits"
+    reference = paths.run_folder("data", "comparison", reference_run) / "fits"
+    passed = 0
+    bitwise = 0
+    for scenario in scenarios():
+        for k in range(N_SEEDS):
+            filename = f"R0_s{k}.hdf5"
+            gate = checks.check_pair(
+                reference / scenario.key / filename,
+                root / scenario.key / filename, atol=1e-6,
+            )
+            passed += int(gate["ok"])
+            bitwise += int(gate["bitwise"])
+    print(f"R0 cross-check: {passed}/48 within atol 1e-6, {bitwise} bitwise")
+    return passed == 48
+
+
 def main(argv: list[str] | None = None) -> int:
     """Dispatch real comparison actions while keeping metrics out of log lines."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("action", choices=("prepare", "fit", "verdict", "check",
-                                           "reproduce-r0"))
+                                           "reproduce-r0", "compare-r0"))
     parser.add_argument("--run")
     parser.add_argument("--folds-run")
     parser.add_argument("--evaluation-run")
     parser.add_argument("--som-run")
     parser.add_argument("--index", type=int)
     parser.add_argument("--staging-run")
+    parser.add_argument("--reference-run")
     parser.add_argument("--work", type=Path)
     args = parser.parse_args(argv)
     try:
@@ -1541,6 +1789,10 @@ def main(argv: list[str] | None = None) -> int:
             return 0
         if args.run is None:
             raise ValueError("comparison action requires run")
+        if args.action == "compare-r0":
+            if args.reference_run is None:
+                raise ValueError("compare-r0 requires reference-run")
+            return 0 if compare_r0(args.run, args.reference_run) else 1
         if args.action == "prepare":
             if any(value is None for value in (
                 args.folds_run, args.evaluation_run, args.som_run
