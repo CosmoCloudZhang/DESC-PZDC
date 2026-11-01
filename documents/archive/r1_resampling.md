@@ -24,7 +24,7 @@ The records are at `$PZDC_OUTPUT/records/{som,comparison}/<run>/record.json`. Th
 
 All of R1's code is kept at the annotated tag `archive/r1-resampling` (commit `9bded2d`):
 - `pipeline/submission/runtime.py`: `R1_CAP`, `R1_MANYBAND_WEIGHT`, `cap_weights`, `kish`, `r1_multiplicity`, `_r1_samples` and the R1 branch of `train`;
-- `pipeline/evaluation/compare.py`: `RULES["20261031-01"]` and `RULES["20261031-02"]`, c05's `EXPECTED` table, the version-1 `metric_values` and the R1 fit and check code;
+- `pipeline/evaluation/compare.py`: `RULES["20261031-01"]` and `RULES["20261031-02"]`, the version-1 `metric_values` and the R1 fit and check code (`EXPECTED` and `_seed_table` stay, because every comparison derives its seeds from them);
 - the tests in `tests/test_runtime_r1.py`, `tests/test_evaluation_compare.py` and `tests/test_selection_som.py`;
 - the cards `documents/tasks/c05_r1_track.md` and `documents/tasks/c06_som100.md`.
 
