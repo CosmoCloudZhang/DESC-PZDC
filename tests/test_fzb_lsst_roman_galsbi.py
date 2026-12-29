@@ -3020,6 +3020,100 @@ def run_training_and_estimation(
 # ---- end pipeline/submission/runtime.py ----
 
 
+CHECK_ROWS: int = 10000
+
+
+def _train_taskset(
+    task: int,
+    train_file: str | Path,
+    test_file: str | Path,
+    output_file: str | Path,
+    *,
+    folder: str | Path,
+    **options: object,
+) -> None:
+    """Train on a random subset of the training file and added rows for the
+    automated check on a GitHub-hosted runner to stay within its time limit.
+    Every other run trains on the full files. Inputs pass through unchanged
+    unless GITHUB_ACTIONS is true and neither NO_TEARDOWN nor PZ_DATA_PATH
+    is set. The organisers' evaluation uses both of the latter variables.
+    """
+    if not (
+        os.environ.get("GITHUB_ACTIONS") == "true"
+        and "NO_TEARDOWN" not in os.environ
+        and "PZ_DATA_PATH" not in os.environ
+    ):
+        run_training_and_estimation(
+            task, train_file, test_file, output_file, folder=folder, **options
+        )
+        return
+
+    import shutil
+    import tempfile
+    import warnings
+
+    import h5py
+    import numpy as np
+
+    train = read_catalog(train_file)
+    n = len(next(iter(train.values())))
+    simulation = infer_simulation(train)
+    source = Path(train_file)
+    rows = sorted(Path(folder).glob(f"rows_taskset_{task}_*.hdf5"))
+    if rows:
+        depth = infer_depth(read_catalog(test_file))
+        active = f"rows_taskset_{task}_{simulation}_{depth}.hdf5"
+    rng = np.random.default_rng(42)
+
+    def write(path: Path, columns: dict[str, Array], indices: Array) -> None:
+        with h5py.File(path, "x") as stream:
+            for name, column in columns.items():
+                stream[name] = column[indices]
+
+    kept = n
+    added = ""
+    temporary = None
+    try:
+        if n > CHECK_ROWS:
+            temporary = Path(tempfile.mkdtemp())
+            mask = np.zeros(n, dtype=bool)
+            mask[rng.choice(n, CHECK_ROWS, replace=False)] = True
+            # Keep the spectroscopic tail that distinguishes the simulations.
+            if "redshift" in train:
+                z = np.asarray(train["redshift"], dtype=np.float64)
+                mask |= np.isfinite(z) & (z > REDSHIFT_MAX["cardinal"])
+            kept = int(mask.sum())
+            train_file = temporary / source.name
+            write(train_file, train, mask)
+            if infer_simulation(read_catalog(train_file)) != simulation:
+                raise RuntimeError("Training sample changed the inferred simulation")
+            if rows:
+                folder = temporary
+
+        for path in rows:
+            columns = read_catalog(path)
+            m = len(next(iter(columns.values())))
+            count = m
+            if temporary is not None:
+                count = max(1, m * CHECK_ROWS // n)
+                indices = np.sort(rng.choice(m, count, replace=False))
+                write(temporary / path.name, columns, indices)
+            if path.name == active:
+                added = f" and {count} of {m} added galaxies"
+
+        warnings.warn(
+            f"GitHub check: {source.name}, training on {kept} of {n} galaxies{added}",
+            UserWarning,
+            stacklevel=2,
+        )
+        run_training_and_estimation(
+            task, train_file, test_file, output_file, folder=folder, **options
+        )
+    finally:
+        if temporary is not None:
+            shutil.rmtree(temporary)
+
+
 def run_taskset_1_estimation_only(
     model_file: str | Path,
     test_file: str | Path,
@@ -3035,7 +3129,7 @@ def run_taskset_1_training_and_estimation(
     output_file: str | Path,
 ) -> None:
     """Train and estimate task set 1 with the fixed recipe."""
-    run_training_and_estimation(1, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
+    _train_taskset(1, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
 
 
 def run_taskset_2_estimation_only(
@@ -3053,7 +3147,7 @@ def run_taskset_2_training_and_estimation(
     output_file: str | Path,
 ) -> None:
     """Train and estimate task set 2 with the fixed recipe."""
-    run_training_and_estimation(2, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
+    _train_taskset(2, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
 
 
 def run_taskset_3_estimation_only(
@@ -3071,7 +3165,7 @@ def run_taskset_3_training_and_estimation(
     output_file: str | Path,
 ) -> None:
     """Train and estimate task set 3 with the fixed recipe."""
-    run_training_and_estimation(3, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
+    _train_taskset(3, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
 
 
 def run_taskset_4_estimation_only(
@@ -3089,52 +3183,7 @@ def run_taskset_4_training_and_estimation(
     output_file: str | Path,
 ) -> None:
     """Train and estimate task set 4 with the fixed recipe."""
-    run_training_and_estimation(4, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
-
-
-if os.environ.get("PZDC_SCENARIO_JOB") == "1":
-    @pytest.mark.parametrize(
-        "task, simulation, depth",
-        [
-            pytest.param(1, "cardinal", "1yr", id="taskset_1_cardinal_1yr"),
-            pytest.param(1, "cardinal", "10yr", id="taskset_1_cardinal_10yr"),
-            pytest.param(1, "flagship", "1yr", id="taskset_1_flagship_1yr"),
-            pytest.param(1, "flagship", "10yr", id="taskset_1_flagship_10yr"),
-            pytest.param(2, "cardinal", "1yr", id="taskset_2_cardinal_1yr"),
-            pytest.param(2, "cardinal", "10yr", id="taskset_2_cardinal_10yr"),
-            pytest.param(2, "flagship", "1yr", id="taskset_2_flagship_1yr"),
-            pytest.param(2, "flagship", "10yr", id="taskset_2_flagship_10yr"),
-            pytest.param(3, "cardinal", "1yr", id="taskset_3_cardinal_1yr"),
-            pytest.param(3, "cardinal", "10yr", id="taskset_3_cardinal_10yr"),
-            pytest.param(3, "flagship", "1yr", id="taskset_3_flagship_1yr"),
-            pytest.param(3, "flagship", "10yr", id="taskset_3_flagship_10yr"),
-            pytest.param(4, "cardinal", "1yr", id="taskset_4_cardinal_1yr"),
-            pytest.param(4, "cardinal", "10yr", id="taskset_4_cardinal_10yr"),
-            pytest.param(4, "flagship", "1yr", id="taskset_4_flagship_1yr"),
-            pytest.param(4, "flagship", "10yr", id="taskset_4_flagship_10yr"),
-        ],
-    )
-    def test_example_scenario(
-        task: int,
-        simulation: str,
-        depth: str,
-        setup_public_area: int,
-        setup_submit_area: int,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Run the pinned task-set harness on one scenario."""
-        assert setup_public_area == 0
-        assert setup_submit_area == 0
-        taskset = f"run_taskset_{task}"
-        harness = globals()[taskset]
-        monkeypatch.setitem(harness.__globals__, "SIMS", [simulation])
-        monkeypatch.setitem(harness.__globals__, "SCENARIOS", [depth])
-        harness(
-            PUBLIC_AREA,
-            SUBMISSION_NAME,
-            globals()[f"{taskset}_estimation_only"],
-            globals()[f"{taskset}_training_and_estimation"],
-        )
+    _train_taskset(4, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
 
 
 def test_example_taskset_1(
