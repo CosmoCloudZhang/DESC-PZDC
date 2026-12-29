@@ -3092,51 +3092,6 @@ def run_taskset_4_training_and_estimation(
     run_training_and_estimation(4, train_file, test_file, output_file, recipe=SUBMISSION_RECIPE, folder=SUBMIT_DIR, estimator=SUBMISSION_ESTIMATOR, profile=SUBMISSION_PROFILE, scenarios=SUBMISSION_SCENARIOS)
 
 
-if os.environ.get("PZDC_SCENARIO_JOB") == "1":
-    @pytest.mark.parametrize(
-        "task, simulation, depth",
-        [
-            pytest.param(1, "cardinal", "1yr", id="taskset_1_cardinal_1yr"),
-            pytest.param(1, "cardinal", "10yr", id="taskset_1_cardinal_10yr"),
-            pytest.param(1, "flagship", "1yr", id="taskset_1_flagship_1yr"),
-            pytest.param(1, "flagship", "10yr", id="taskset_1_flagship_10yr"),
-            pytest.param(2, "cardinal", "1yr", id="taskset_2_cardinal_1yr"),
-            pytest.param(2, "cardinal", "10yr", id="taskset_2_cardinal_10yr"),
-            pytest.param(2, "flagship", "1yr", id="taskset_2_flagship_1yr"),
-            pytest.param(2, "flagship", "10yr", id="taskset_2_flagship_10yr"),
-            pytest.param(3, "cardinal", "1yr", id="taskset_3_cardinal_1yr"),
-            pytest.param(3, "cardinal", "10yr", id="taskset_3_cardinal_10yr"),
-            pytest.param(3, "flagship", "1yr", id="taskset_3_flagship_1yr"),
-            pytest.param(3, "flagship", "10yr", id="taskset_3_flagship_10yr"),
-            pytest.param(4, "cardinal", "1yr", id="taskset_4_cardinal_1yr"),
-            pytest.param(4, "cardinal", "10yr", id="taskset_4_cardinal_10yr"),
-            pytest.param(4, "flagship", "1yr", id="taskset_4_flagship_1yr"),
-            pytest.param(4, "flagship", "10yr", id="taskset_4_flagship_10yr"),
-        ],
-    )
-    def test_example_scenario(
-        task: int,
-        simulation: str,
-        depth: str,
-        setup_public_area: int,
-        setup_submit_area: int,
-        monkeypatch: pytest.MonkeyPatch,
-    ) -> None:
-        """Run the pinned task-set harness on one scenario."""
-        assert setup_public_area == 0
-        assert setup_submit_area == 0
-        taskset = f"run_taskset_{task}"
-        harness = globals()[taskset]
-        monkeypatch.setitem(harness.__globals__, "SIMS", [simulation])
-        monkeypatch.setitem(harness.__globals__, "SCENARIOS", [depth])
-        harness(
-            PUBLIC_AREA,
-            SUBMISSION_NAME,
-            globals()[f"{taskset}_estimation_only"],
-            globals()[f"{taskset}_training_and_estimation"],
-        )
-
-
 def test_example_taskset_1(
     setup_public_area: int,
     setup_submit_area: int,
