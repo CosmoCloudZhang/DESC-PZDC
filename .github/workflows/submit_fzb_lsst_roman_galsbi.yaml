@@ -1,0 +1,59 @@
+---
+# This workflow will install Python dependencies and run tests
+
+name: Unit test and code coverage
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build:
+
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        scenario:
+          - taskset_1_cardinal_1yr
+          - taskset_1_cardinal_10yr
+          - taskset_1_flagship_1yr
+          - taskset_1_flagship_10yr
+          - taskset_2_cardinal_1yr
+          - taskset_2_cardinal_10yr
+          - taskset_2_flagship_1yr
+          - taskset_2_flagship_10yr
+          - taskset_3_cardinal_1yr
+          - taskset_3_cardinal_10yr
+          - taskset_3_flagship_1yr
+          - taskset_3_flagship_10yr
+          - taskset_4_cardinal_1yr
+          - taskset_4_cardinal_10yr
+          - taskset_4_flagship_1yr
+          - taskset_4_flagship_10yr
+        python-version: ['3.13']
+        submission: ['fzb_lsst_roman_galsbi']
+
+    steps:
+      - uses: actions/checkout@v3
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v4
+        with:
+          python-version: ${{ matrix.python-version }}
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt install libbz2-dev
+          python -m pip install --upgrade pip
+          pip install wheel
+          pip install .
+          pip install .[dev]
+          if [ -f requirements_${{ matrix.submission }}.txt ]; then pip install -r requirements_${{ matrix.submission }}.txt; fi
+      - name: Download the public data, again if the connection fails
+        run: |
+          for i in 1 2 3 4 5; do python -m pytest tests/test_null.py && break; sleep 60; done
+      - name: Run unit tests with pytest
+        run: |
+          PZDC_SCENARIO_JOB=1 python -m pytest -s "tests/test_${{ matrix.submission }}.py::test_example_scenario[${{ matrix.scenario }}]" -k "${{ matrix.scenario }}"
